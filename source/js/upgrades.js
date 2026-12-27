@@ -61,7 +61,7 @@ export function stats(run) {
   return {
     pw: POWERS[run.weapon].map((p) => ({ ...p, cd: p.cd * 0.84 ** L('cool') })), focus: 1 + 0.35 * L('focus'), area: 1 + 0.2 * L('area'), areaD: 1 + 0.25 * L('area'), chg: 1 + 0.25 * L('cool'), echo: L('echo'), after: L('after'), ram: L('ram'),
     w, armed, maxHp: 100 + 25 * L('vital'), hurt: D.hurt * 0.87 ** L('guard'),
-    run: 15.5 * G.pace * (1 + 0.08 * L('swift')), swing: 33 * G.pace * (1 + 0.08 * L('swift')), lines: 4 + D.lines + 2 * L('lines'), dashes: 2 + L('dash'), dashCd: 0.95 * 0.82 ** L('dash'), hops: 2 + L('hop'),
+    run: 19.5 * G.pace * (1 + 0.08 * L('swift')), swing: 40 * G.pace * (1 + 0.08 * L('swift')), lines: 4 + D.lines + 2 * L('lines'), dashes: 2 + L('dash'), dashCd: 0.95 * 0.82 ** L('dash'), hops: 2 + L('hop'),
     dmg: 11 * w.dmg * 1.2 ** L('power') * (armed ? 1.25 ** L('harder') : 1), spd: w.spd * 1.13 ** L('speed'), combo: 4 + L('combo'),
     range: 13.5 * (1 + 0.25 * L('reach')), reach: 2.7 + w.reach + len * 0.6, cleave: Math.max(w.cleave ? w.cleave + len * 0.8 : 0, L('cleave') ? 3 + 1.3 * L('cleave') : 0) + (w.cleave && L('cleave') ? L('cleave') : 0),
     wave: L('wave'), burst: L('burst'), crit: 0.05 + w.crit + 0.1 * L('crit'), slam: L('slam'), sling: L('sling'), leech: L('leech') * 2, counter: L('counter'),

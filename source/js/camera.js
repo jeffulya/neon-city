@@ -15,7 +15,7 @@ export class Cam {
       else if (pl.state === 'wall') { // look along the wall, or up it
         const up = v.y / (sp || 1); let y = Math.atan2(v.x, v.z); if (up > 0.6 || hs < 6) { y = Math.atan2(-pl.wn.x, -pl.wn.z); y += angDiff(y, this.yaw) < 0 ? -0.55 : 0.55; } this.yaw = dampAng(this.yaw, y, up > 0.6 ? 2.2 : 2.6, dt); this.pitch = damp(this.pitch, up > 0.6 ? -0.5 : 0.12, 3, dt);
       } else if (fight && pl.target) { a.subVectors(pl.target.pos, pl.pos); const y = Math.atan2(a.x, a.z), q = angDiff(y, this.yaw), z = pl.state === 'zip'; if (hlen(a) > 1 && (Math.abs(q) > 0.95 || (!z && Math.abs(q) < 0.6))) this.yaw = dampAng(this.yaw, y + (q < 0 ? -0.75 : 0.75), Math.abs(q) > 0.95 ? 2.2 : 1.7, dt); this.pitch = damp(this.pitch, 0.27, 2.5, dt); }
-      else if (hs > 7) { const y = Math.atan2(v.x, v.z), q = Math.abs(angDiff(this.yaw, y)); const k = pl.state === 'pull' ? 4.5 : q > 2.3 ? 0.2 : pl.state === 'swing' || pl.state === 'grind' ? 1.9 : 0.55 + Math.min(0.8, hs / 40); this.yaw = dampAng(this.yaw, y, k, dt); this.pitch = damp(this.pitch, clamp(0.2 - v.y * (pl.state === 'swing' ? 0.0075 : 0.0055), -0.2, 0.66), pl.state === 'swing' ? 3.6 : 2.6, dt); }
+      else if (hs > 7) { const y = Math.atan2(v.x, v.z), q = Math.abs(angDiff(this.yaw, y)); const k = pl.state === 'pull' ? 4.5 : q > 2.3 ? 0.2 : pl.state === 'swing' || pl.state === 'grind' ? 1.9 : 0.65 + Math.min(1, hs / 40); this.yaw = dampAng(this.yaw, y, k, dt); this.pitch = damp(this.pitch, clamp(0.2 - v.y * (pl.state === 'swing' ? 0.0075 : 0.0055), -0.2, 0.66), pl.state === 'swing' ? 3.6 : 2.6, dt); }
       else this.pitch = damp(this.pitch, 0.2, 2, dt);
     }
     // On ring courses the view starts turning before you reach the corner.

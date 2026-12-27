@@ -1,0 +1,62 @@
+// Which shape the hero takes for each action, and what colour runs through it.
+import { V, G, clamp, damp, hlen, smooth } from './util.js';
+import { limbOf } from './puppets.js';
+
+const a = V(), b = V(), IDX = { 3: 0, 6: 1, 9: 2, 12: 3 };
+export function shape(P, g, dt) {
+  const S = P.state, v = P.vel, sp = v.length(), hs = hlen(v), t = P.t, T = G.time, p = P.pup, st = P.st; if (sp > 3) g.dir.lerp(a.copy(v).multiplyScalar(1 / sp), 1 - Math.exp(-14 * dt)).normalize(); else g.dir.lerp(P.face, 1 - Math.exp(-5 * dt)).normalize();
+  const brawl = clamp(P.engage * 3, 0, 1), ln = P.pos; g.want(20);
+  // in a fight he bulks up: broad, square, planted
+  const bulk = (k = 1) => { g.set('tor', 0.92 * k).set('hv', 0.62 * k).set('hv', 0.38 * k, 2).set('hv', 0.38 * k, 3); if (!st.armed) g.set('fi', 0.14 * k, 0).set('fi', 0.14 * k, 1); };
+  switch (S) {
+    case 'ground': case 'wall': {
+      if (brawl > 0.05 && hs < 9) { bulk(brawl); break; }
+      if (sp < 3.5) { for (let i = 0; i < 4; i++) g.set('hv', 0.3 * Math.sin(T * 1.5 + i * 2.1) - 0.06, i); g.set('tor', 0.12 * Math.sin(T * 1.1)).set('ex', 0.12 + 0.1 * Math.sin(T * 0.9), 2).set('ex', 0.12 - 0.1 * Math.sin(T * 0.9), 3); g.set('melt', 0.2).set('ex', 0.1 * Math.sin(T * 1.3), 0).set('ex', 0.1 * Math.sin(T * 1.3 + 2), 1).set('amp', 0.12); break; }
+      // the weight pours into whichever leg is down
+      const f = p.phase, q = clamp(sp / 18, 0, 1.2); g.k = 26; g.set('hv', q * (0.62 * Math.max(0, -Math.cos(f)) - 0.18), 2).set('hv', q * (0.62 * Math.max(0, Math.cos(f)) - 0.18), 3).set('ex', 0.22 * q * Math.max(0, Math.sin(f)), 2).set('ex', 0.22 * q * Math.max(0, -Math.sin(f)), 3).set('ex', 0.25 * q, 0).set('ex', 0.25 * q, 1).set('ga', 0.42 * q, 0).set('ga', 0.42 * q, 1).set('thin', 0.38 * q).set('melt', 0.4); break;
+    }
+    case 'swing': { const s = P.lastSide > 0 ? 0 : 1; g.set('thin', 0.62).set('ex', 0.55).set('ga', 0.35, 2).set('ga', 0.55, 3).set('ga', 0.15, 1 - s).set('web', 0.25).set('tor', -0.15).reach(s, P.sw.vis); break; }
+    case 'grind': g.set('hv', 0.3, 2).set('hv', 0.3, 3).set('ex', 0.35, 0).set('ex', 0.35, 1).set('web', 0.35).set('thin', 0.2); break;
+    case 'dashing': { // one arm shoots ahead, takes hold, and the rest is dragged after it
+      const u = clamp(t / 0.19, 0, 1), i = P.dashSide ? 0 : 1; g.k = 48; g.set('thin', 1).set('ga', 1).set('melt', 1).set('tor', -0.3); a.copy(ln).addScaledVector(P.dashD, 5.2 * (1 - u * u) + 1.1); if (P.guide?.alive && a.distanceTo(P.guide.pos) > 0) { const D = P.guide.pos.distanceTo(ln); if (D < 7) a.copy(P.guide.pos); } g.reach(i, a); break;
+    }
+    case 'blitz': g.k = 50; g.set('thin', 0.9).set('ga', 1).set('melt', 1); break;
+    case 'zip': { g.k = 46; g.set('thin', 0.85).set('ga', 0.9).set('melt', 0.8); const q = P.target; if (q?.alive) { b.subVectors(q.pos, ln); const D = b.length() || 1; g.reach(P.zk ? 0 : 1, a.copy(ln).addScaledVector(b, Math.max(0.2, 1 - (q.rad || 0.7) / D)), clamp(t * 14, 0, 1)); } break; }
+    case 'pull': g.k = 40; g.set('thin', 0.85).set('ga', 0.8).set('melt', 0.7); if (t < 0.26) { if (P.cr) g.reach(P.cr.s > 0 ? 0 : 1, P.pA[0]); else g.reach(0, P.pA[0]).reach(1, P.pA[1]); } break;
+    case 'dodging': { const u = clamp(t / 0.44, 0, 1); g.k = 40; g.set('coil', u < 0.72 ? 1 : 0).set('thin', 0.55).set('melt', 1).set('amp', 0.5 * (1 - u)); break; }
+    case 'slam': // both arms fuse into one square hammer, and the rest streams up behind it
+      g.k = 36; g.set('hv', 0.8, 0).set('hv', 0.8, 1).set('fi', 0.36, 0).set('ga', 0.8, 2).set('ga', 0.8, 3).set('ex', 0.3, 2).set('ex', 0.3, 3).set('thin', 0.3).set('melt', 1).set('tor', 0.75).set('web', 0.7); a.copy(ln).addScaledVector(b.copy(v).normalize(), 1.3).addScaledVector(P.face, 0.25); g.reach(0, a).reach(1, a); break;
+    case 'strike': case 'swipe': {
+      const m = S === 'strike' ? P.move : P.swipeM, u = S === 'strike' ? t / P.dur : t / 0.24, i = IDX[(m.limb ??= limbOf(m))] ?? 1, big = S === 'strike' && (P.fin || P.kind !== 'hit'), q = P.target; bulk(1); g.k = 46; if (P.airS) g.set('ga', 0.25, 2).set('ga', 0.25, 3);
+      const lim = [i]; if (m.arc === 'down') lim.push(i ^ 1); if (st.armed) lim[0] = lim[0] > 1 ? lim[0] : 1;
+      if (u < 0.2) { for (const l of lim) g.set('hv', 0.95, l).set('ex', -0.25, l).set('fi', st.armed && l < 2 ? 0 : 0.17, l); g.set('tor', 1.15); } // mass gathers
+      else if (u < 0.66) { const w = smooth((u - 0.18) / 0.16) * (1 - smooth((u - 0.46) / 0.2)); for (const l of lim) { const bl = st.armed && l < 2; g.set('hv', bl ? 0.8 : 0.85, l).set('ex', bl ? 0.65 : 0.4, l).set('fi', bl ? 0 : big ? 0.36 : 0.26, l); if (q && !bl && S === 'strike') { b.subVectors(q.pos, ln); const D = b.length() || 1; a.copy(ln).addScaledVector(b, Math.max(0.35, (D - (q.rad || 0.7) * 0.55) / D)); if (l > 1) a.y -= 0.15; g.reach(l, a, w); } } g.set('tor', 0.85).set('melt', 0.25); } // and is thrown
+      break;
+    }
+    case 'power': {
+      const w = P.pw, q = w?.t; if (!w) break; bulk(1); g.k = 44; const at = (i, k) => { if (q?.alive) { b.subVectors(q.pos, ln); const D = b.length() || 1; g.reach(i, a.copy(ln).addScaledVector(b, Math.max(0.4, 1 - (q.rad || 0.7) * 0.5 / D)), k); } };
+      switch (w.k) {
+        case 'rush': { const i = w.n % 2; g.k = 80; if (w.n > 10) { g.set('hv', 1.2, 1).set('fi', 0.46, 1).set('ex', 1.4, 1); at(1, 1); } else { g.set('fi', 0.27, i).set('ex', 0.9, i).set('ex', -0.3, 1 - i).set('hv', 0.95, i); at(i, 0.95); } break; }
+        case 'pulse': if (t < 0.2) g.set('ball', 1).set('melt', 1).set('amp', 0.6); else { g.k = 60; g.set('ball', 0).set('ex', 1.5).set('hv', 0.3).set('web', 0.6).set('amp', 0.8).set('fi', 0); } break;
+        case 'flurry': g.want(60).set('thin', 0.7).set('ex', 0.5, 0).set('ex', 0.5, 1).set('ga', 0.7, 2).set('ga', 0.7, 3).set('melt', 0.7); break;
+        case 'storm': case 'cyclone': g.want(40).set('ex', 0.9, 0).set('ex', 0.9, 1).set('hv', 0.4).set('coil', 0.0).set('ga', 0.2, 2).set('web', 0.55).set('melt', 0.6); break;
+        case 'lance': g.set('ex', t < 0.19 ? -0.3 : 1.3, 1).set('hv', 0.9, 1).set('thin', 0.4); break;
+        case 'crest': g.set('ex', t < 0.17 ? -0.2 : 0.9, 1).set('hv', 0.9, 1); break;
+        case 'quake': g.set('hv', 1.1, 0).set('hv', 1.1, 1).set('fi', st.armed ? 0.12 : 0.36, 0).set('fi', st.armed ? 0.12 : 0.36, 1).set('ex', 0.5, 0).set('ex', 0.5, 1).set('ga', 0.6, 2).set('ga', 0.6, 3); break;
+      } break;
+    }
+    default: {
+      if (P.hurtT > 0) { g.k = 34; g.set('ball', 0.45).set('amp', 0.9).set('melt', 0.8); break; }
+      if (P.glide) { g.k = 16; g.set('web', 1).set('ex', 0.55, 0).set('ex', 0.55, 1).set('ex', 0.25, 2).set('ex', 0.25, 3).set('tor', -0.2).set('thin', 0.3).set('melt', 0.8); break; }
+      const up = clamp(v.y / 24, 0, 1), dn = clamp((-v.y - 14) / 28, 0, 1), tr = p.trick ? 1 : 0; g.k = 17; g.set('thin', 0.25 + 0.4 * up + 0.4 * dn).set('ex', 0.18 + 0.2 * tr).set('web', 0.5 * (1 - up) * (1 - dn) + 0.12).set('ga', 0.35 * up + 0.5 * dn, 2).set('ga', 0.45 * up + 0.5 * dn, 3).set('ga', 0.6 * dn, 0).set('ga', 0.6 * dn, 1).set('melt', 0.5); if (brawl > 0.05) g.set('tor', 0.5 * brawl).set('hv', 0.35 * brawl);
+    }
+  }
+  if (P.chg && P.chg.t > 0.12) { const u = clamp((P.chg.t - 0.15) / 0.8, 0, 1); g.k = Math.max(g.k, 26); g.set('hv', 0.5 + 0.7 * u, 0).set('hv', 0.5 + 0.7 * u, 1).set('fi', 0.1 + 0.12 * u, 0).set('fi', 0.1 + 0.12 * u, 1).set('amp', 0.25 + 0.5 * u).set('tor', 0.4 + 0.5 * u); }
+  { const f = (st.fire || st.volt) && (S === 'dashing' || S === 'blitz') ? 0.22 : 1; p.fade = damp(p.fade, f, f < 1 ? 40 : 16, dt); } p.pw = damp(p.pw || 0, S === 'power' || P.chg ? 1 : S === 'strike' || S === 'dashing' || S === 'slam' ? 0.55 : 0, 12, dt); if (S === 'dashing' && P.lastS !== 'dashing') P.dashSide = !P.dashSide; if (S !== P.lastS) { if (['dashing', 'dodging', 'pull', 'blitz'].includes(S) || (P.lastS === 'slam' && S === 'air') || (S === 'ground' && P.air > 0.6)) G.fx.goo(P.pos, DROP(p.look), S === 'dodging' || P.lastS === 'slam' ? 9 : 5, 9, a.copy(g.dir).multiplyScalar(-0.5), 0.2); if (P.lastS === 'slam' && S === 'air') { g.kick('ball', 14); g.kick('amp', 22); } if (S === 'ground' && P.air > 0.6) { g.kick('ball', 5); g.kick('amp', 9); } P.lastS = S; }
+}
+// Colours: body, tips, light inside, and how much of each element shows on the skin.
+const PAL = { none: [[0.0, 0.17, 0.4], [0.36, 0.02, 0.62], [0.1, 0.85, 0.95]], fire: [[0.16, 0.03, 0.05], [0.42, 0.07, 0.02], [1, 0.4, 0.08]], volt: [[0.02, 0.05, 0.36], [0.1, 0.12, 0.85], [0.28, 0.5, 1]], frost: [[0.05, 0.24, 0.42], [0.42, 0.75, 0.95], [0.62, 0.97, 1]], gold: [[0.3, 0.1, 0.02], [0.8, 0.35, 0.05], [1, 0.74, 0.2]] };
+export function SKIN(P, p, dt) {
+  const s = P.st, L = p.look, k = P.driveT > 0 ? 'gold' : s.fire ? 'fire' : s.volt ? 'volt' : s.frost ? 'frost' : 'none', Q = PAL[k], n = P.skinned ? 1 - Math.exp(-7 * dt) : 1; P.skinned = true; ['uDeep', 'uTip', 'uGlow'].forEach((u, i) => { for (let j = 0; j < 3; j++) L[u][j] += (Q[i][j] - L[u][j]) * n; }); const E = [s.fire, s.volt, s.frost]; for (let j = 0; j < 3; j++) L.el[j] += ((E[j] ? 0.75 + 0.12 * E[j] : 0) - L.el[j]) * n;
+}
+const DROP = (L) => [L.uGlow[0] * 0.55 + L.uDeep[0], L.uGlow[1] * 0.55 + L.uDeep[1], L.uGlow[2] * 0.55 + L.uDeep[2], 0.12];

@@ -3,15 +3,15 @@
 import { THREE, V, clamp } from './util.js';
 
 // Bones: 0 hips, 1 chest, 2 head, 3-5 left arm, 6-8 right arm, 9-11 left leg, 12-14 right leg, 15 belly
-// The hero also has boneless limbs: six soft links per arm and leg (16-39), and two tendrils from the head (40-49).
+// The hero also has boneless limbs: six soft links per arm and leg (16-39), and four tendrils from the head (40-55).
 const PARENT = [-1, 15, 1, 1, 3, 4, 1, 6, 7, 0, 9, 10, 0, 12, 13, 0];
-export const LINK = { 3: 16, 6: 22, 9: 28, 12: 34 }, TAIL = [40, 45]; for (const k in LINK) for (let i = 0; i < 6; i++) PARENT[LINK[k] + i] = i ? LINK[k] + i - 1 : k < 9 ? 1 : 0; for (const t of TAIL) for (let i = 0; i < 5; i++) PARENT[t + i] = i ? t + i - 1 : 2;
-export const NB = 50, NJ = 16, ARM = 0.108, LEGL = 0.176, TL = 0.17;
+export const LINK = { 3: 16, 6: 22, 9: 28, 12: 34 }, TAIL = [40, 44, 48, 52], TN = 4; for (const k in LINK) for (let i = 0; i < 6; i++) PARENT[LINK[k] + i] = i ? LINK[k] + i - 1 : k < 9 ? 1 : 0; for (const t of TAIL) for (let i = 0; i < TN; i++) PARENT[t + i] = i ? t + i - 1 : 2;
+export const NB = 56, NJ = 16, ARM = 0.108, LEGL = 0.176, TL = 0.17;
 const near = PARENT.map((p, i) => PARENT.map((q, j) => i === j || p === j || q === i)), near2 = near.map((r, i) => r.map((v, j) => v || (i > 15 && j > 15 && Math.abs(i - j) === 2 && r.some((x, k) => x && near[k][j]))));
 
 // Proportions. sh shoulders, ar arm thickness, lg leg thickness, ch chest, ha hands, hd head, ft feet, wa waist
 const DIMS = {
-  hero:    { sh: 1, ar: 1, lg: 1, ch: 1, ha: 1.05, hd: 1, ft: 1.08, wa: 0.92, cell: 0.0185, soft: 1 },
+  hero:    { sh: 1, ar: 1, lg: 1, ch: 1, ha: 1.05, hd: 1, ft: 1.08, wa: 0.92, cell: 0.027, soft: 1 },
   grunt:   { sh: 1.02, ar: 1.08, lg: 1.04, ch: 1.03, ha: 1.2, hd: 1, ft: 1.15, wa: 1, cell: 0.029, hood: 1 },
   blade:   { sh: 0.9, ar: 0.84, lg: 0.94, ch: 0.9, ha: 0.95, hd: 0.97, ft: 1, wa: 0.82, cell: 0.027, tail: 1 },
   brute:   { sh: 1.42, ar: 1.75, lg: 1.38, ch: 1.5, ha: 2.0, hd: 0.88, ft: 1.5, wa: 1.45, cell: 0.036, horn: 1, pads: 1 },
@@ -21,15 +21,13 @@ const DIMS = {
 };
 export const JOINT = (k) => { const d = DIMS[k]; return { sx: 0.205 * d.sh, hx: 0.098 * (0.5 + 0.5 * d.lg) }; };
 
-// The hero: no joints and no muscles, just one body that thins and thickens as it flows out to the tips.
+// The hero at rest: a plain blob with four limbs. gel.js bends and swells it into its real shape every frame.
 function flowing() {
-  const P = [], c = (b, a, e, r0, r1 = r0, k = 0.09) => P.push({ b, a, e, r0, r1, k });
-  c(0, [-0.05, -0.01, 0], [0.05, -0.01, 0], 0.078, 0.078, 0.1); c(15, [-0.02, 0, 0.004], [-0.022, 0.15, 0.008], 0.086, 0.092, 0.1); c(15, [0.02, 0, 0.004], [0.022, 0.15, 0.008], 0.086, 0.092, 0.1); c(1, [-0.045, 0.06, 0], [0.045, 0.06, 0], 0.092, 0.092, 0.1); c(1, [-0.115, 0.2, -0.01], [0.115, 0.2, -0.01], 0.1, 0.1, 0.1); c(1, [0, 0.27, -0.006], [0, 0.41, 0.006], 0.05, 0.043, 0.07);
-  c(2, [0, 0.142, 0.004], [0, 0.175, -0.05], 0.1, 0.094, 0.06); c(2, [0, 0.045, 0.036], [0, 0.1, 0.03], 0.043, 0.072, 0.07); c(2, [0, 0.19, -0.07], [0, 0.2, -0.13], 0.074, 0.052, 0.08);
-  const A = [0.082, 0.062, 0.052, 0.045, 0.036, 0.043, 0.02], L = [0.08, 0.083, 0.073, 0.061, 0.045, 0.046, 0.024], T = [0.05, 0.05, 0.043, 0.033, 0.02, 0.006];
-  for (const s of [1, -1]) { c(1, [s * 0.06, 0.24, -0.008], [s * 0.18, 0.255, -0.01], 0.07, 0.072, 0.1); c(0, [s * 0.04, -0.03, 0.004], [s * 0.07, -0.07, 0.004], 0.076, 0.076, 0.1); }
-  for (const k in LINK) for (let i = 0; i < 6; i++) { const R = k < 9 ? A : L, n = k < 9 ? ARM : LEGL; c(LINK[k] + i, [0, 0, 0], [0, -n, 0], R[i], R[i + 1], i ? 0.008 : 0.08); }
-  for (const t of TAIL) for (let i = 0; i < 5; i++) c(t + i, [0, 0, 0], [0, -TL, 0], T[i], T[i + 1], i ? 0.008 : 0.05); return P;
+  const P = [], c = (b, a, e, r0, r1 = r0, k = 0.08) => P.push({ b, a, e, r0, r1, k });
+  c(0, [-0.06, -0.04, 0], [0.06, -0.04, 0], 0.095); c(15, [0, 0, 0], [0, 0.15, 0], 0.09); c(1, [-0.05, 0.06, 0], [0.05, 0.06, 0], 0.1); c(1, [-0.12, 0.2, 0], [0.12, 0.2, 0], 0.09); c(1, [0, 0.27, 0], [0, 0.4, 0], 0.052);
+  c(2, [0, 0.142, 0.004], [0, 0.175, -0.05], 0.1, 0.094, 0.06); c(2, [0, 0.045, 0.036], [0, 0.1, 0.03], 0.043, 0.072, 0.07); c(2, [0, 0.19, -0.07], [0, 0.2, -0.13], 0.074, 0.052, 0.06);
+  for (const k in LINK) for (let i = 0; i < 6; i++) { const r = k < 9 ? 0.07 : 0.08, n = k < 9 ? ARM : LEGL, q = i > 3 ? 1.25 : 1; c(LINK[k] + i, [0, 0, 0], [0, -n, 0], r * q, r * q, i ? 0.008 : 0.06); }
+  for (const t of TAIL) for (let i = 0; i < TN; i++) c(t + i, [0, 0, 0], [0, -TL, 0], 0.045 - i * 0.008, 0.037 - i * 0.008, i ? 0.008 : 0.03); return P;
 }
 function shapes(d) {
   const P = [], c = (b, a, e, r0, r1 = r0, k = 0.075) => P.push({ b, a, e, r0: r0 * 1.03, r1: r1 * 1.03, k: Math.max(k, 0.045) }), both = (f) => { f(1, 3, 9); f(-1, 6, 12); };
@@ -114,18 +112,18 @@ const VERT = `precision highp float;precision highp sampler2D;attribute vec4 bI,
     c0=texelFetch(uB,ivec2(${NB * 3},r),0);c1=texelFetch(uB,ivec2(${NB * 3 + 1},r),0);c2=texelFetch(uB,ivec2(${NB * 3 + 2},r),0);c3=texelFetch(uB,ivec2(${NB * 3 + 3},r),0);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
 const VARY = 'precision highp float;varying vec3 vN,vP,vR;varying vec4 vG;flat varying vec4 c0,c1,c2,c3;';
-const NOISE = `float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+export const NOISE = `float hh(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
   float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}`;
 
 export class Bodies {
-  constructor(scene, bindOf, U) {
+  constructor(scene, bindOf, U, GelView) {
     this.data = new Float32Array(ROW * MAX * 4); this.tex = new THREE.DataTexture(this.data, ROW, MAX, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; this.U = U; this.parts = {};
     this.inv = {};
     const mk = (k, o, uni) => new THREE.ShaderMaterial({ ...o, uniforms: { ...U, ...LU, uB: { value: this.tex }, uRow: uni, uHeadY: { value: 0 } }, vertexShader: VERT });
     for (const k in DIMS) {
       const bind = bindOf(k); this.inv[k] = bind.map((m) => m.clone().invert()); const soft = !!DIMS[k].soft, g = sculpt(soft ? flowing() : shapes(DIMS[k]), bind, DIMS[k].cell, soft), row = { value: 0 }, row2 = { value: 0 }, hy = new THREE.Vector3().setFromMatrixPosition(bind[2]).y;
       this.sh ||= new THREE.Scene(); { const s = new THREE.Mesh(g, mk(k, { side: THREE.DoubleSide, fragmentShader: `${VARY}void main(){if(c3.a<.5)discard;gl_FragColor=vec4(1.);}` }, row)); s.frustumCulled = false; this.sh.add(s); (this.shp ||= {})[k] = s; }
-      const body = new THREE.Mesh(g, mk(k, { alphaToCoverage: true, fragmentShader: `${soft ? '#define FLOW\n' : ''}${VARY}${LIGHT}${NOISE}uniform float uHeadY,uTime;
+      const body = new THREE.Mesh(g, mk(k, { alphaToCoverage: true, fragmentShader: `${VARY}${LIGHT}${NOISE}uniform float uHeadY,uTime;
         float ln(float d,float w){float f=fwidth(d)+.0004;return 1.-smoothstep(w-f*.5,w+f,abs(d));}
         float st(float d){float f=fwidth(d)+.0004;return smoothstep(-f,f,d);}
         void main(){
@@ -134,18 +132,8 @@ export class Bodies {
           float dk=arm*smoothstep(.30,1.02,s)+leg*smoothstep(.34,1.0,s)+tor*(smoothstep(.02,.16,ax-.04-.10*smoothstep(.1,.5,p.y))*.75+smoothstep(.12,-.1,p.y)*.6+smoothstep(.02,-.1,p.z)*.35)+hd*smoothstep(.02,.12,.13-(p.y-uHeadY))*.6;dk=clamp(dk,0.,1.);
           float run=max(arm,leg);float wave=pow(.5+.5*sin(s*7.-uTime*6.+ax*3.),7.)*run*smoothstep(0.,.3,s);float vein=tor*exp(-abs(ax-.012-.05*sin(p.y*16.+uTime*2.))*60.)*st(p.z)*smoothstep(-.05,.1,p.y)*smoothstep(.52,.36,p.y);
           vec3 h=vec3(p.x,p.y-uHeadY,p.z);float ey=h.y-.128-ax*.42;float eye=hd*smoothstep(.006,-.004,length(vec2((ax-.046)/1.75,ey))-.0175)*st(h.z-.02);
-          
-          #ifdef FLOW
-          dk=clamp(arm*smoothstep(.12,.95,s)+leg*smoothstep(.1,.9,s)+tor*smoothstep(.2,-.12,p.y)*.35+hd*smoothstep(-.12,-.75,p.z)*1.1,0.,1.);wave=0.;vein=tor*exp(-pow(length(vec2(p.x,(p.y-.2)*.6))*13.,2.))*st(p.z)*.55;
-          eye=hd*st(h.z-.02)*smoothstep(.007,-.003,length(vec2((ax-.045)/1.9,h.y-.135-ax*.5))-.0165);
-          #endif
           vec3 alb=mix(c0.rgb,c1.rgb,dk);float nv=max(dot(N,E),0.);
           float sh=mix(1.,shade(vP+N*.07),.75);vec3 c=lit(alb,N,E,.86,.05)*(.35+.65*sh);{vec3 q=pts(vP,N);c+=(alb*.8+.05)*q/(1.+.25*max(q.r,max(q.g,q.b)));}
-          #ifdef FLOW
-          // liquid metal: the city slides over him, colours shift at the edges, light swims inside
-          {vec3 R=reflect(-E,N);float sw=ns(vR*vec3(7.,5.,7.)+vec3(0.,uTime*.9,0.));vec3 rf=env(R+(sw-.5)*.12);float fe=.22+.78*pow(1.-nv,3.);c=c*mix(.6,.5,dk)+rf*mix(vec3(.75,.95,1.1),vec3(1.),fe)*(.55+1.5*fe)+uHorC*.5*smoothstep(.1,.0,abs(R.y-.12))*nv;
-          vec3 ir=.5+.5*cos(6.283*(nv*.9+s*.22+sw*.25+vec3(.0,.28,.58)));c+=ir*pow(1.-nv,1.5)*.34;c+=c2.rgb*pow(smoothstep(.42,.72,sw),2.)*(.10+.16*dk);}
-          #endif
           float thin=pow(1.-nv,1.6);c+=c2.rgb*(.05+.30*thin)*mix(.6,1.,dk)*.55;           // light glowing through the edges, like gel
           vec3 H=normalize(uSunD+E);c+=vec3(.9,.95,1.)*pow(max(dot(N,H),0.),240.)*1.8;    // wet highlight
           float top=pow(max(dot(N,normalize(vec3(-.35,.9,.2)+E*.6)),0.),60.);c+=vec3(.55,.65,.8)*top*.5;
@@ -161,7 +149,7 @@ export class Bodies {
       const xr = k === 'hero' ? null : new THREE.Mesh(g, mk(k, { depthWrite: false, depthFunc: THREE.GreaterDepth, blending: THREE.AdditiveBlending, fragmentShader: `${VARY}void main(){float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP)));float d=distance(vP,cameraPosition);gl_FragColor=vec4(c3.rgb*(.16+.95*f*f)*smoothstep(260.,60.,d)*smoothstep(.3,.9,c3.a)*.8,1.);}` }, row)); if (xr) { xr.frustumCulled = false; xr.renderOrder = 1; scene.add(xr); }
       let gh = null; const g2 = g.clone(); g2.instanceCount = 0;
       if (k === 'hero') { gh = new THREE.Mesh(g2, mk(k, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fragmentShader: `${VARY}void main(){float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP)));gl_FragColor=vec4(c3.rgb*(f*f*1.1+.05)*c3.a,1.);}` }, row2)); gh.frustumCulled = false; gh.renderOrder = 28; scene.add(gh); }
-      scene.add(body); this.parts[k] = { g, g2, body, xr, gh, row, row2, list: [], ghosts: [] };
+      if (soft) { this.gel = new GelView(scene, g, U, this.tex, row); body.visible = false; } else scene.add(body); this.parts[k] = { g, g2, body, xr, gh, row, row2, list: [], ghosts: [] };
     }
   }
   begin() { for (const k in this.parts) { this.parts[k].list.length = 0; this.parts[k].ghosts.length = 0; } this.n = 0; }
@@ -171,7 +159,7 @@ export class Bodies {
     const q = NB * 12; r.set([o.a[0], o.a[1], o.a[2], o.lines ?? 1, o.b[0], o.b[1], o.b[2], o.add || 0, o.glow[0], o.glow[1], o.glow[2], o.flash || 0, o.rim[0], o.rim[1], o.rim[2], o.fade ?? 1], q); (o.ghost ? this.parts[k].ghosts : this.parts[k].list).push(r);
   }
   end() {
-    let n = 0; for (const k in this.parts) { const p = this.parts[k]; p.row.value = n; for (const r of p.list) this.data.set(r, n++ * ROW * 4); p.g.instanceCount = p.list.length; p.body.visible = p.list.length > 0; this.shp[k].visible = p.body.visible; if (p.xr) p.xr.visible = p.body.visible; if (p.gh) { p.row2.value = n; for (const r of p.ghosts) this.data.set(r, n++ * ROW * 4); p.g2.instanceCount = p.ghosts.length; p.gh.visible = p.ghosts.length > 0; } } if (n) this.tex.needsUpdate = true;
+    let n = 0; for (const k in this.parts) { const p = this.parts[k]; p.row.value = n; for (const r of p.list) this.data.set(r, n++ * ROW * 4); p.g.instanceCount = p.list.length; p.body.visible = p.list.length > 0; this.shp[k].visible = p.body.visible; if (p.xr) p.xr.visible = p.body.visible; if (p.gh) { p.row2.value = n; for (const r of p.ghosts) this.data.set(r, n++ * ROW * 4); p.g2.instanceCount = p.ghosts.length; p.gh.visible = p.ghosts.length > 0; } } if (n) this.tex.needsUpdate = true; this.gel.end();
   }
 }
 const M = new THREE.Matrix4();

@@ -91,7 +91,7 @@ const hs = (v) => Math.hypot(v.x, v.z);
 function sim(real) {
   const P = G.player; if (G.slowT > 0) { G.slowT -= real; if (G.slowT <= 0) { G.slow = 1; G.pslow = 1; } } let k = G.slow, pk = G.pslow ?? 1; if (G.slowT > 0 && G.slowT < 0.15) { const u = 1 - G.slowT / 0.15; k += (1 - k) * u; pk += (1 - pk) * u; } if (G.stop > 0) { G.stop -= real; k *= 0.05; pk *= 0.05; }
   // Travel runs a touch fast; time thickens when you trade blows.
-  const eng = P.engage > 0 || P.state === 'zip' ? 0.85 : 1; G.tempo += (eng - G.tempo) * (1 - Math.exp(-real * (eng < G.tempo ? 16 : 6))); k *= G.tempo; pk *= G.tempo < 1 ? 1 - (1 - G.tempo) * 0.6 : G.tempo;
+  const eng = P.engage > 0 || P.state === 'zip' ? 0.94 : 1; G.tempo += (eng - G.tempo) * (1 - Math.exp(-real * (eng < G.tempo ? 16 : 6))); k *= G.tempo; pk *= G.tempo < 1 ? 1 - (1 - G.tempo) * 0.6 : G.tempo;
   const w = real * k, pd = real * pk, n = Math.max(1, Math.ceil(Math.max(w, pd) / (1 / 80))), dt = w / n, pdt = pd / n;
   for (let i = 0; i < n; i++) {
     G.time += dt; P.update(pdt, inp); G.stage.update(dt); for (let j = G.enemies.length - 1; j >= 0; j--) if (!G.enemies[j].update(dt)) G.enemies.splice(j, 1); for (let j = G.big.length - 1; j >= 0; j--) if (!G.big[j].update(dt)) { G.big[j].hide?.free(); G.big.splice(j, 1); } updateOrbs(dt); if (P.dead) continue;

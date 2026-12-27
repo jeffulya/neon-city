@@ -1,6 +1,7 @@
 // Characters: skeleton, animation, and the smaller smooth parts such as weapons and drones.
 import { THREE, V, damp, clamp, smooth } from './util.js';
-import { Bodies, JOINT, LIGHT, LU, NB, NJ, LINK, TAIL, ARM, LEGL, TL } from './body.js';
+import { Bodies, JOINT, LIGHT, LU, NB, NJ, LINK, TAIL, TN, ARM, LEGL, TL } from './body.js';
+import { Gel, GelView } from './gel.js';
 
 // ---------- smooth parts ----------
 function lathe(rings, sides = 20) { // rings: height, width, depth, x offset, z offset
@@ -13,6 +14,7 @@ function pebble(round) { const g = new THREE.BoxGeometry(1, 1, 1, 8, 8, 8), p = 
 const GEO = {
   octa: new THREE.SphereGeometry(0.5, 26, 18), box: pebble(0.24), ring: new THREE.TorusGeometry(0.5, 0.05, 10, 44).rotateX(Math.PI / 2),
   spike: lathe([[0, 0.001, 0.001], ...steps(12, (t) => [t, 1 * (1 - t) ** 0.8 + 0.015, (1 - t) ** 0.8 + 0.015, 0, t * t * 0.25]), [1.01, 0.001, 0.001, 0, 0.25]], 16),
+  ice: (() => { const g = new THREE.CylinderGeometry(0.42, 0.5, 0.72, 6, 1).toNonIndexed(), t = new THREE.ConeGeometry(0.42, 0.28, 6, 1).toNonIndexed(); g.translate(0, 0.36, 0); t.translate(0, 0.86, 0); const P = [...g.attributes.position.array, ...t.attributes.position.array], o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(P.filter((_, i) => i % 3 === 0).map((_, i) => i)); o.computeVertexNormals(); return o; })(),
   rod: lathe([[0, 0.001, 0.001], [0, 0.8, 0.8], [0.02, 1, 1], [0.98, 1, 1], [1, 0.8, 0.8], [1, 0.001, 0.001]], 14),
   blade: lathe([[0, 0.001, 0.001], [0, 1, 1], ...steps(14, (t) => [0.02 + t * 0.9, 0.95 - 0.35 * t, 1 - 0.25 * t, 0, -0.55 * t * t]), [1, 0.05, 0.05, 0, -0.95]], 12),
 };
@@ -28,7 +30,7 @@ export class Batch {
       fragmentShader: `precision highp float;varying vec4 vC,vO,vF;varying vec3 vN,vP;${LIGHT}
         void main(){vec3 N=normalize(vN),E=normalize(cameraPosition-vP);vec3 c=lit(vC.rgb,N,E,.65,.4)+(vC.rgb*1.5+.05)*pts(vP,N);float r=pow(1.-max(dot(N,E),0.),2.6);c+=vO.rgb*vO.a*r*.7;c=mix(c,vC.rgb*(2.2+1.6*max(dot(N,E),0.)),vC.a);c=mix(c,vec3(1.7),vF.x*.8);float a=min(vF.y,clamp((distance(vP,cameraPosition)-1.3)/2.6,0.,1.));if(a<.02)discard;gl_FragColor=vec4(c,a);}`,
     });
-    this.bodies = new Bodies(scene, (k) => { const s = Array.from({ length: NB }, () => new THREE.Matrix4()); skeleton(s, new THREE.Matrix4(), BIND, JOINT(k), 0, 0, 0); if (k === 'hero') rest(s); return s; }, this.U);
+    this.bodies = new Bodies(scene, (k) => { const s = Array.from({ length: NB }, () => new THREE.Matrix4()); skeleton(s, new THREE.Matrix4(), BIND, JOINT(k), 0, 0, 0); if (k === 'hero') rest(s); return s; }, this.U, GelView);
     for (const k in GEO) {
       const g = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal']) g.setAttribute(a, GEO[k].attributes[a]); g.setIndex(GEO[k].index);
       const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(STRIDE * CAP), STRIDE, 1); buf.setUsage(THREE.DynamicDrawUsage);
@@ -156,7 +158,7 @@ function skeleton(m, base, c, J, spin, flip, tw) {
 }
 // Boneless limbs at rest: straight chains, used once when the body is sculpted.
 function rest(m) { const p = V(), d = V(), z = V(), y = V(), x = V(); const lay = (b, n, len) => { for (let i = 0; i < n; i++) { y.copy(d).negate(); z.set(0, 0, 1).addScaledVector(y, -y.z); if (z.lengthSq() < 0.01) z.set(0, 1, 0); z.normalize(); x.crossVectors(y, z); m[b + i].makeBasis(x, y, z).setPosition(p); p.addScaledVector(d, len); } };
-  for (const k in LINK) { p.setFromMatrixPosition(m[k]); d.set(0, -1, 0).transformDirection(m[k]); lay(LINK[k], 6, k < 9 ? ARM : LEGL); } TAIL.forEach((t, i) => { p.set(i ? -0.035 : 0.035, 0.2, -0.13).applyMatrix4(m[2]); d.set(i ? -0.16 : 0.16, 0.05, -1).normalize(); lay(t, 5, TL); }); }
+  for (const k in LINK) { p.setFromMatrixPosition(m[k]); d.set(0, -1, 0).transformDirection(m[k]); lay(LINK[k], 6, k < 9 ? ARM : LEGL); } TAIL.forEach((t, i) => { const s = i % 2 ? -1 : 1, lo = i > 1; p.set(s * (lo ? 0.06 : 0.03), lo ? 0.12 : 0.215, lo ? -0.085 : -0.12).applyMatrix4(m[2]); d.set(s * (lo ? 0.6 : 0.2), lo ? -0.25 : 0.15, -1).normalize(); lay(t, TN, TL); }); }
 // How stiff each joint is. Hands, feet and head lag behind the body, which is what makes motion flow.
 const STIFF = KEYS.map((k) => (/^[LR][EKF]|RW|hy|hp/.test(k) ? 0.72 : /^[LR][AOT]/.test(k) ? 0.86 : /^[LR][HS]/.test(k) ? 0.9 : 1)), DAMP = KEYS.map((k) => (/^[LR][EKF]|RW/.test(k) ? 0.6 : /^[LR][AOT]|hy|hp/.test(k) ? 0.7 : 0.88));
 const mix = (o, a, b, t) => { for (let i = 0; i < NK; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
@@ -178,12 +180,11 @@ export const TRICKS = {
 // How loosely each bone hangs. Hips barely move; hands and feet whip around.
 const JELLY = [0.06, 0.22, 0.42, 0.3, 0.68, 1.0, 0.3, 0.68, 1.0, 0.24, 0.55, 0.9, 0.24, 0.55, 0.9, 0.12], vb2 = V(), vb3 = V(), ax1 = V(), ax2 = V(), az2 = V();
 // The limb that travels farthest in a move is the one that whips out. Returns its first bone.
-function limbOf(m) { const d = (a, n) => { let s = 0; for (let i = a; i < a + n; i++) s += Math.abs(m.b[i] - m.a[i]); return s; }; const L = [[3, d(8, 4)], [6, d(12, 4)], [9, d(16, 3) * 1.25], [12, d(19, 3) * 1.25]].sort((a, b) => b[1] - a[1]); return L[0][0]; }
+export function limbOf(m) { const d = (a, n) => { let s = 0; for (let i = a; i < a + n; i++) s += Math.abs(m.b[i] - m.a[i]); return s; }; const L = [[3, d(8, 4)], [6, d(12, 4)], [9, d(16, 3) * 1.25], [12, d(19, 3) * 1.25]].sort((a, b) => b[1] - a[1]); return L[0][0]; }
 
-const FLOWP = [V(), V(), V(), V()], FT = V(), FU = V(), FV = V(), FW = V();
 export class Puppet {
   constructor(look) {
-    this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.soft = this.type === 'hero'; if (this.soft) { this.links = {}; for (const k in LINK) this.links[k] = Array.from({ length: 7 }, () => ({ p: V(), v: V(), q: V() })); this.tails = TAIL.map(() => Array.from({ length: 6 }, () => ({ p: V(), o: V() }))); this.fresh = true; this.want = pose({}); } this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
+    this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.soft = this.type === 'hero'; if (this.soft) { this.gel = new Gel(); this.want = pose({}); } this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
     this.quat = new THREE.Quaternion(); this.spin = 0; this.flip = 0; this.tw = 0; this.flash = 0; this.fade = 1; this.k = 18; this.side = 1; this.m = Array.from({ length: NB }, () => new THREE.Matrix4());
     this.hand = V(); this.handL = V(); this.chest = V(); this.head = V(); this.kneeL = V(); this.kneeR = V(); this.footL = V(); this.footR = V(); this.neck = V(); this.stA = V(0, 1, 0); this.st = 0; this.stV = 0; this.lash = 0; this.lashD = V(0, 0, 1); this.jd = 0; this.jp = new Float32Array(NB * 3); this.jv = new Float32Array(NB * 3); this.lastP = V(); this.vb = V(); this.scale = look.scale || 1.3; this.trick = null;
   }
@@ -243,7 +244,7 @@ export class Puppet {
     for (let s = 0; s < n; s++) for (let i = 0; i < NK; i++) { const w = w0 * STIFF[i]; v[i] = (v[i] + (r[i] - c[i]) * w * w * h) / (1 + 2 * DAMP[i] * w * h + w * w * h * h); c[i] += v[i] * h; } this.flash = damp(this.flash, 0, 24, dt); this.jd += dt;
   }
   solve(pos) {
-    const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw); this.stance(S); const fdt = Math.min(this.jd, 0.04); this.jelly(pos, S); if (this.soft) this.flow(pos, S, fdt); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
+    const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw); this.stance(S); const fdt = Math.min(this.jd, 0.04); this.jelly(pos, S); if (this.soft) this.gel.update(this, pos, S, fdt, this.eye); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
   // Liquid motion. Hands, feet and head are springs that trail behind and catch up late; the body stretches along its
   // path and squashes when it stops; the striking limb shoots out and recoils.
   jelly(pos, S) {
@@ -260,34 +261,13 @@ export class Puppet {
     if (Math.abs(this.lash) > 0.01 && this.limb && !(this.limb > 8 && this.ft && this.ft[this.limb].w > 0.5)) { const L = this.limb, D = this.lashD, r = this.lash * 0.62 * S; [0.12, 0.5, 1].forEach((f, i) => { const e = m[L + i].elements; e[12] += D.x * r * f; e[13] += D.y * r * f; e[14] += D.z * r * f; }); }
     if (Math.abs(this.st) > 0.004) { const a = this.stA, k = 1 + this.st, c = 1 / Math.sqrt(k), f = k - c; hold.set(c + f * a.x * a.x, f * a.x * a.y, f * a.x * a.z, 0, f * a.y * a.x, c + f * a.y * a.y, f * a.y * a.z, 0, f * a.z * a.x, f * a.z * a.y, c + f * a.z * a.z, 0, 0, 0, 0, 1); for (let i = 0; i < NJ; i++) { const e = m[i].elements; e[12] -= pos.x; e[13] -= pos.y; e[14] -= pos.z; m[i].premultiply(hold); e[12] += pos.x; e[13] += pos.y; e[14] += pos.z; } }
   }
-  // The boneless part. Each limb is a smooth curve through shoulder, elbow and hand (or hip, knee and foot). Six links
-  // chase that curve, each a little later than the one before, so motion rolls from the body out to the tips.
-  flow(pos, S, dt) {
-    const m = this.m, new_ = this.fresh; this.fresh = false; const P4 = FLOWP;
-    for (const key in LINK) {
-      const L = +key, arm = L < 9, N = this.links[key], b0 = LINK[key], len = (arm ? ARM : LEGL) * S, plant = arm ? 0 : (this.gw || 0) * (this.ft?.[L]?.w ?? 0); P4[0].setFromMatrixPosition(m[L]); P4[1].setFromMatrixPosition(m[L + 1]); P4[2].setFromMatrixPosition(m[L + 2]); arm ? P4[3].set(0, -0.1, 0.012).applyMatrix4(m[L + 2]) : P4[3].set(0, -0.045, 0.165).applyMatrix4(m[L + 2]);
-      const l1 = P4[0].distanceTo(P4[1]), l2 = P4[1].distanceTo(P4[2]), l3 = P4[2].distanceTo(P4[3]), T = l1 + l2 + l3, at = (s, o) => { const d = clamp(s, 0, 1) * T; return d < l1 ? o.lerpVectors(P4[0], P4[1], d / l1) : d < l1 + l2 ? o.lerpVectors(P4[1], P4[2], (d - l1) / l2) : o.lerpVectors(P4[2], P4[3], (d - l1 - l2) / l3); };
-      for (let i = 0; i < 7; i++) { const n = N[i], s = i / 6, w = 0.1 * Math.min(1, 3.4 * Math.min(s, 1 - s)); n.q.set(0, 0, 0); for (let k = -2; k <= 2; k++) n.q.addScaledVector(at(s + k * w, FT), 0.2); n.q.sub(pos); if (new_ || n.p.distanceToSquared(n.q) > 9 * S * S) { n.p.copy(n.q); n.v.set(0, 0, 0); } }
-      if (dt > 0) { const h = dt / 2, base = clamp(this.k * 1.5, 30, 150); for (let i = 1; i < 7; i++) { const n = N[i], u = i / 6, w = (base * (1 - 0.5 * u)) * (1 - plant * u) + 95 * plant * u; for (let s = 0; s < 2; s++) { FT.subVectors(n.q, n.p).multiplyScalar(w * w * h).add(n.v).multiplyScalar(1 / (1 + 1.5 * w * h + w * w * h * h)); n.v.copy(FT); n.p.addScaledVector(n.v, h); } FT.subVectors(n.p, n.q); const mx = 0.36 * S * u, d = FT.length(); if (d > mx) n.p.copy(n.q).addScaledVector(FT, mx / d); } }
-      N[0].p.copy(N[0].q); vz.set(m[L].elements[8], m[L].elements[9], m[L].elements[10]).normalize();
-      for (let i = 1; i < 7; i++) { FT.subVectors(N[i].p, N[i - 1].p); const d = FT.length() || 1e-4, c2 = clamp(d, len * 0.62, len * 1.3); if (Math.abs(c2 - d) > 1e-5 && plant < 0.5) N[i].p.copy(N[i - 1].p).addScaledVector(FT, c2 / d); }
-      for (let i = 0; i < 6; i++) { vy.subVectors(N[i].p, N[i + 1].p); const d = vy.length() || 1e-4; vy.multiplyScalar(1 / d); vz.addScaledVector(vy, -vz.dot(vy)); if (vz.lengthSq() < 1e-4) vz.set(vy.y, -vy.x, 0.01); vz.normalize(); vx.crossVectors(vy, vz); const st = d / len, th = S / Math.sqrt(clamp(st, 0.6, 1.5)); m[b0 + i].makeBasis(FT.copy(vx).multiplyScalar(th), FU.copy(vy).multiplyScalar(d / len * S), FV.copy(vz).multiplyScalar(th)).setPosition(FW.copy(N[i].p).add(pos)); }
-      m[L + 2].setPosition(FW.copy(N[5].p).add(pos));
-    }
-    // tendrils: they swim behind the head
-    this.sw = (this.sw || 0) + dt; TAIL.forEach((t, j) => { const N = this.tails[j], s = j ? -1 : 1, len = TL * S * 1.12; FW.set(s * 0.035, 0.2, -0.13).applyMatrix4(m[2]); if (new_ || N[0].p.distanceTo(FW) > 9) N.forEach((n, i) => { n.p.copy(FW).y -= i * len; n.o.copy(n.p); }); N[0].p.copy(FW); FU.set(s * 0.3, 0.05, -1).transformDirection(m[2]); FV.set(1, 0, 0).transformDirection(m[2]);
-      if (dt > 0) for (let i = 1; i < 6; i++) { const n = N[i]; FT.subVectors(n.p, n.o).multiplyScalar(0.9); n.o.copy(n.p); const w = Math.sin(this.sw * 7 - i * 1.05 + j * 2.1); n.p.add(FT).addScaledVector(FU, dt * (i === 1 ? 1.5 : 0.22 / i)).addScaledVector(FV, w * dt * 0.16 * i); n.p.y -= dt * dt * 20 + Math.cos(this.sw * 5.3 - i + j) * dt * 0.05 * i; }
-      for (let k = 0; k < 4; k++) for (let i = 1; i < 6; i++) { FT.subVectors(N[i].p, N[i - 1].p); const d = FT.length() || 1e-4; N[i].p.copy(N[i - 1].p).addScaledVector(FT, len / d); if (i > 1) { FT.subVectors(N[i].p, N[i - 2].p); const e = FT.length(); if (e < len * 1.55) N[i].p.addScaledVector(FT, ((len * 1.55 - e) / (e || 1)) * 0.5); } }
-      vz.set(0, 1, 0).transformDirection(m[2]); for (let i = 0; i < 5; i++) { vy.subVectors(N[i].p, N[i + 1].p); const d = vy.length() || 1e-4; vy.multiplyScalar(1 / d); vz.addScaledVector(vy, -vz.dot(vy)); if (vz.lengthSq() < 1e-4) vz.set(vy.y, -vy.x, 0.01); vz.normalize(); vx.crossVectors(vy, vz); m[t + i].makeBasis(FT.copy(vx).multiplyScalar(S), FU.copy(vy).multiplyScalar(d / TL), FV.copy(vz).multiplyScalar(S)).setPosition(N[i].p); }
-    });
-  }
   // Standing still is never still: a slow sway that travels up from the hips to the hands.
   sway(dt) { this.clock += dt * 1.9; const c = this.clock, t = this.tmp; t.set(POSES.idle); t[IX.y] += Math.sin(c * 2) * 0.022; t[IX.hy] += Math.sin(c * 0.7) * 0.12; t[IX.sr] = Math.sin(c) * 0.09; t[IX.rr] = -Math.sin(c) * 0.045; t[IX.st] += Math.sin(c - 0.6) * 0.1; t[IX.sp] += Math.sin(c * 2 - 0.8) * 0.05; for (const [k, o] of [['L', 0], ['R', 1.4]]) { t[IX[k + 'A']] += Math.sin(c - 1.1 - o) * 0.16; t[IX[k + 'O']] += Math.sin(c * 0.9 - 1.5 - o) * 0.12; t[IX[k + 'E']] += Math.sin(c - 2 - o) * 0.28; } this.ref = t; this.k = 9; }
   snapshot(pos) { this.solve(pos); return this.m.map((m) => m.clone()); }
 
   draw(B, pos, fadeOverride) {
     const L = this.look, fl = this.flash, fd = fadeOverride ?? this.fade, o = L.out, k = Math.min(2.2, o[3]); this.solve(pos); if (fd <= 0.02) return;
-    B.bodies.add(this.type, this.m, { a: L.col, b: L.col2, glow: L.glow, rim: [o[0] * k, o[1] * k, o[2] * k], flash: fl, fade: fd, add: L.add || 0 });
+    if (this.soft) B.bodies.gel.show(this.gel, this.scale, L, fl, fd, this.pw || 0); B.bodies.add(this.type, this.m, { a: L.col, b: L.col2, glow: L.glow, rim: [o[0] * k, o[1] * k, o[2] * k], flash: fl, fade: fd, add: L.add || 0 });
     const put = (g, m, x, y, z, sx, sy, sz, cc) => { mt.compose(v1.set(x, y, z), q1, v2.set(sx, sy, sz)); B.push(g, mo.multiplyMatrices(m, mt), cc, o, fl, fd); };
     if (L.weapon) for (const s of L.weapon.dual ? [-1, 1] : [-1]) {
       const W = L.weapon; q1.setFromAxisAngle(X, Math.PI / 2 + (s < 0 ? this.cur[IX.RW] : 0.9)); hold.multiplyMatrices(this.m[s < 0 ? 8 : 5], mt.compose(v1.set(0, -0.075, 0.012), q1, one)); q1.identity();

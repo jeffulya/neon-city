@@ -1,8 +1,9 @@
 // Effects: sparks, slashes, shock rings, cables, glows, the scarf. Pooled, so nothing is allocated mid-fight.
 import { THREE, V, G, rand, clamp } from './util.js';
 import { LU, NLT } from './body.js';
+import { Elem } from './elem.js';
 
-const NP = 900, NL = 110, NG = 120;
+const NP = 900, NL = 460, NG = 120;
 const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
 const inst = (g, n, names) => { const a = {}; for (const [k, s] of names) { a[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a[k]); } return a; };
 const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
@@ -20,7 +21,7 @@ export class FX {
           float k=mi.w;float e=exp(-k*t);vec3 p=p0+v0*(1.-e)/k;p.y-=.5*m2.y*t*t;vec3 v=v0*e;v.y-=m2.y*t;
           vec4 q=viewMatrix*vec4(p,1.);vec3 vv=mat3(viewMatrix)*v;float u=t/L;float s=mi.z*(1.-u*u);
           vec3 ax=length(vv)>.01?normalize(vv):vec3(0.,1.,0.);vec3 sd=normalize(cross(ax,normalize(q.xyz)));
-          q.xyz+=sd*position.x*s+ax*position.y*(s+length(v)*m2.x);vQ=position.xy;vC=vec4(cl,1.-u*u);gl_Position=projectionMatrix*q;}`,
+          q.xyz+=sd*position.x*s*.5+ax*position.y*(s*.6+length(v)*m2.x*1.15);vQ=position.xy;vC=vec4(cl,1.-u*u);gl_Position=projectionMatrix*q;}`,
       fragmentShader: `varying vec2 vQ;varying vec4 vC;void main(){float a=max(0.,(1.-abs(vQ.x))*(1.-vQ.y*vQ.y));a*=a;gl_FragColor=vec4(mix(vC.rgb,vec3(1.),a*.5)*vC.a*a*3.4,1.);${CS}}`,
     });
     this.pm = this.add(g, pm, 30);
@@ -72,7 +73,7 @@ export class FX {
     const ix = []; for (let i = 0; i < SN - 1; i++) for (const q of [0, 1]) { const a = i * 3 + q, b = a + 3; ix.push(a, a + 1, b, a + 1, b + 1, b); } s.setIndex(ix);
     this.scarf = new THREE.Mesh(s, new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, vertexShader: 'attribute float u;varying float vU;varying vec3 vP,vN;void main(){vU=u;vP=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: `varying float vU;varying vec3 vP,vN;void main(){vec3 E=cameraPosition-vP;float d=length(E);E/=d;vec3 N=normalize(vN);float l=abs(dot(N,normalize(vec3(.55,.62,-.55))));float f=pow(1.-abs(dot(N,E)),2.);vec3 c=mix(vec3(1.,.03,.16),vec3(1.,.16,.4),vU);gl_FragColor=vec4(c*(.35+.75*l)+vec3(1.,.25,.45)*f*.55,clamp((d-2.)/2.,0.,1.));${CS}}` }));
     this.scarf.frustumCulled = false; this.scarf.renderOrder = 4; scene.add(this.scarf);
-    this.ghosts = [];
+    this.el = new Elem(scene, this);
   }
   add(g, m, order) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; this.scene.add(o); return o; }
 
@@ -96,12 +97,13 @@ export class FX {
   // A disc that fills up to show where and when a hit lands.
   warn(p, r, c, dur) { const s = this.ring(p, r, c, dur); s.grow = false; s.m.scale.setScalar(r); s.m.material.uniforms.k.value = 1; return s; }
   line(a, b, w, c, alpha = 1, flat = 0) { const n = this.ln; if (n >= NL) return; this.ln++; const L = this.L; L.a.setXYZ(n, a.x, a.y, a.z); L.b.setXYZ(n, b.x, b.y, b.z); L.cw.setXYZW(n, c.r, c.g, c.b, w); L.al.setXY(n, alpha, flat); }
-  bolt(a, b, c) { T2.copy(a); for (let i = 1; i <= 5; i++) { T3.lerpVectors(a, b, i / 5); if (i < 5) T3.add(T1.set(rand(-1, 1), rand(-1, 1), rand(-1, 1))); this.bolts.push([T2.clone(), T3.clone(), c, 0.16]); T2.copy(T3); } }
+bolt(a, b, c) { this.el.arc(a, b, c, { w: 0.17, life: 0.26, fork: 3, jag: 0.14 }); }
   bolts = [];
   // Blobs of goo: thrown out by hits, they stretch as they fly, bounce once and melt away.
   blobs = [];
   goo(p, col, n, sp, dir, size = 0.3) { if (G.low) n = Math.ceil(n * 0.6); for (let i = 0; i < n && this.blobs.length < 110; i++) { const a = rand(6.283), y = rand(-0.4, 1), r = Math.sqrt(1 - Math.min(1, y * y)), s = sp * rand(0.3, 1), v = V(Math.cos(a) * r * s, y * s, Math.sin(a) * r * s); if (dir) v.addScaledVector(dir, sp * rand(0.3, 1.1)); this.blobs.push({ p: p.clone().addScaledVector(v, 0.012), v, t: 0, l: rand(0.45, 0.95), s: size * rand(0.45, 1.25), c: col }); } }
   drawGoo(B, dt) {
+    this.el.draw(B, dt);
     for (let i = this.blobs.length - 1; i >= 0; i--) { const b = this.blobs[i]; b.t += dt; if (b.t > b.l) { this.blobs.splice(i, 1); continue; } b.v.y -= 42 * dt; b.v.multiplyScalar(Math.exp(-0.9 * dt)); b.p.addScaledVector(b.v, dt); if (dt > 0 && !b.hit && b.v.y < 0) { const f = G.city.floor(b.p.x, b.p.z, b.p.y + 1); if (b.p.y < f + 0.1) { b.p.y = f + 0.1; b.v.y *= -0.3; b.v.x *= 0.4; b.v.z *= 0.4; b.hit = true; } }
       const s = b.v.length(), u = b.t / b.l, k = b.s * (1 - u * u) * Math.min(1, b.t * 22 + 0.3), st = b.hit ? 0.5 : 1 + Math.min(1.6, s * 0.035); T1.copy(b.v); if (b.hit || s < 0.5) T1.copy(UP); T1.normalize(); Q1.setFromUnitVectors(UP, T1); M1.compose(b.p, Q1, T2.set(k / Math.sqrt(st), k * st, k / Math.sqrt(st))); B.push('octa', M1, b.c, b.c, 0, 1); }
   }
@@ -117,7 +119,7 @@ export class FX {
   begin() { this.fn = 0; this.ln = 0; this.G0.n = this.G1.n = 0; }
 
   update(dt) {
-    this.U.uT.value = G.time; for (let i = this.lights.length - 1; i >= 0; i--) if ((this.lights[i].t += dt) >= this.lights[i].d) this.lights.splice(i, 1);
+    this.U.uT.value = G.time; this.el.update(dt); for (let i = this.lights.length - 1; i >= 0; i--) if ((this.lights[i].t += dt) >= this.lights[i].d) this.lights.splice(i, 1);
     for (const s of this.S) if (s.t < 1) { s.t += dt / s.d; s.m.material.uniforms.t.value = s.t; if (s.t >= 1) s.m.visible = false; }
     for (const s of this.R) if (s.t < 1) { s.t += dt / s.d; s.m.material.uniforms.t.value = clamp(s.t, 0, 1); if (s.grow) s.m.scale.setScalar(s.r * (1 - (1 - clamp(s.t, 0, 1)) ** 3) + 0.01); if (s.follow) s.m.position.copy(s.follow); if (s.t >= 1) { s.m.visible = false; s.follow = null; } }
     for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b[3] -= dt; if (b[3] <= 0) this.bolts.splice(i, 1); else this.line(b[0], b[1], 0.16, b[2], b[3] / 0.16); }
@@ -145,7 +147,7 @@ export class FX {
     this.lg.instanceCount = this.ln; this.lm.visible = this.ln > 0; for (const k in this.L) this.L[k].needsUpdate = true;
     for (const q of [this.G0, this.G1]) { q.g.instanceCount = q.n; q.m.visible = q.n > 0; for (const k in q.A) q.A[k].needsUpdate = true; }
   }
-  reset() { this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = this.lights.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
+  reset() { this.el.clear(); this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = this.lights.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
 }
 const Q1 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), UP = V(0, 1, 0);
 export const C = Object.fromEntries(Object.entries({ white: 0xffffff, hero: 0x5ff2ff, pink: 0xff2f7e, red: 0xff3a2a, orange: 0xff8a1f, gold: 0xffd23f, fire: 0xff6a1a, volt: 0x8fb4ff, frost: 0x9ff0ff, green: 0x5dff9b, violet: 0xb46bff }).map(([k, h]) => [k, new THREE.Color(h)]));
