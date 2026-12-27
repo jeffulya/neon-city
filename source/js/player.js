@@ -4,19 +4,19 @@ import { Puppet, POSES, MOVES, FINISH, LAUNCH, SLAM, SPIKE, AIR, AIRFIN, rgb, LE
 import { C } from './fx.js';
 import { Powers } from './powers.js';
 import { shape, SKIN } from './forms.js';
-import { stats } from './upgrades.js';
+import { stats, ELEMENTS } from './upgrades.js';
 import { Tricks, trait } from './tricks.js';
 
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), e = V(), w = V();
 const GRAV = 38, METHOD = { air: 'air_', strike: 'strikeState', power: 'power_' };
-export const LOOK = () => ({ body: 'hero', scale: 1.34, col: rgb(0x62ccff), col2: rgb(0x3a1fc0), glow: rgb(0x46e8ff), out: rgb(0x38c8ff, 0.9), add: 0.012, uDeep: [0, 0, 0], uTip: [0, 0, 0], uGlow: [0, 0, 0], el: [0, 0, 0, 0] });
+export const LOOK = () => ({ body: 'hero', scale: 1.34, col: rgb(0x62ccff), col2: rgb(0x3a1fc0), glow: rgb(0x46e8ff), out: rgb(0x38c8ff, 0.9), add: 0.012, uDeep: [0, 0, 0], uTip: [0, 0, 0], uGlow: [0, 0, 0], el: [0, 0, 0, 0, 0, 0, 0, 0] });
 
 export class Player extends Powers {
   constructor(run) {
     super(); this.run = run; this.pos = V(0, 3, 0); this.vel = V(); this.r = 0.7; this.h = 1.25; this.hit = {}; this.pup = new Puppet(LOOK()); this.wish = V(); this.face = V(0, 0, 1);
     this.sw = { A: V(), vis: V(), L: 20, t: 0 }; this.wn = V(); this.dashD = V(); this.atk = V(0, 0, 1); this.trail = []; this.tr = new Tricks(this); this.refresh(); this.spawn(V(0, 3, 0));
   }
-  refresh() { queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, size: this.st.size, col: rgb({ fire: 0xff7a2a, volt: 0x7f9cff, frost: 0x9fecff, plasma: 0xff5ad0, steam: 0xffc4a8, glass: 0xa8b8ff }[this.st.el] ?? 0x9fe4ff, 0.5) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
+  refresh() { queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, size: this.st.size, col: rgb({ fire: 0xff7a2a, volt: 0x7f9cff, frost: 0x9fecff, plasma: 0xff5ad0, steam: 0xffc4a8, glass: 0xa8b8ff }[this.st.el] ?? (this.st.el ? parseInt(ELEMENTS[this.st.el].color.slice(1), 16) : 0x9fe4ff), this.st.metal ? 0.25 : 0.5) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
   spawn(p, face) {
     this.pos.copy(p); this.vel.set(0, 0, 0); if (face) this.face.copy(face); this.state = 'air'; this.t = 0; this.lines = this.st.lines; this.dashes = this.st.dashes; this.hops = this.st.hops; this.dashT = 0; this.dashCd = 0; this.inv = 0; this.perf = 0; this.buf = {}; this.target = null; this.soft = null; this.ci = 0; this.saved = 0; this.wait = 0; this.heavyCd = 0; this.coy = 0; this.relT = 9; this.sling = false; this.airSw = 0; this.counterT = 0; this.style = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.lastMove = ''; this.stepT = 0; this.dead = false; this.hurtT = -9; this.driveT = 0; this.trail.length = 0; this.air = 0; this.boost = { rage: 0, haste: 0, shield: 0 }; this.dodgeCd = 0; this.dashHit = 0; this.guide = null; this.grindCd = 0; this.glide = false; this.slamHit = 0; this.engage = 0; this.auto = false; this.resetPowers(); this.airS = false; this.airN = 0; this.tapS = -9;
   }
@@ -35,11 +35,11 @@ export class Player extends Powers {
     this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; this.style = Math.max(0, this.style - dt * (0.05 + this.style * 0.028));
     if (this.driveT > 0) { this.driveT -= dt; this.run.drive = Math.max(0, this.driveT / S.driveT); this.lines = S.lines; if (this.driveT <= 0) this.run.drive = 0; }
     if (inp.take('drive') && this.run.drive >= 1 && this.driveT <= 0) this.overdrive();
-    if ((this.scanT = (this.scanT || 0) - dt) <= 0) { this.scanT = 0.06; this.soft = this.acquire(); }
+    this.feel(dt); if ((this.scanT = (this.scanT || 0) - dt) <= 0) { this.scanT = 0.06; this.soft = this.acquire(); }
 
     if (this.buf.jump > 0 && ['strike', 'swipe', 'zip', 'dashing', 'blitz', 'pull'].includes(this.state)) { this.carry(1.6, 0); this.target = null; this.chain = false; this.jump(21.5); }
     if (this.state === 'power') { /* committed */ } else if (this.buf.pull > 0 && this.lines > 0 && !['slam', 'dodging', 'pull', 'strike'].includes(this.state)) this.webPull();
-    else if (this.buf.dodge > 0 && this.dodgeCd <= 0) this.dodge();
+    else if ((this.buf.dodge > 0 || (this.buf.dash > 0 && this.danger)) && this.dodgeCd <= 0.22) { this.buf.dash = 0; this.dodge(); }
     else if (this.state === 'strike' && this.target?.alive && this.did && this.buf.heavy > 0) this.special();
     else if (this.state === 'strike' && this.target?.alive && this.did && this.buf.dash > 0 && this.dashes > 0) this.blitzStart();
     else if (this.buf.dash > 0 && this.dashes > 0) this.dash();
@@ -49,7 +49,7 @@ export class Player extends Powers {
 
     this[METHOD[this.state] || this.state](dt);
     if (this.state !== 'air' && this.state !== 'swing') this.air = Math.max(0, this.air - dt); else this.air += dt;
-    this.pose(dt); this.effects(dt);
+    this.predict(); this.pose(dt); this.effects(dt);
     if (P.y < -20) P.y = 5;
   }
   go(s) { this.state = s; this.t = 0; }
@@ -64,19 +64,19 @@ export class Player extends Powers {
 
   ground(dt) {
     const v = this.vel, S = this.st, top = S.run * this.speedK * (this.mag > 0.1 ? 0.12 + 0.88 * this.mag : 0), s = hlen(v);
-    if (this.mag > 0.1) { const dot = s > 1 ? (v.x * this.wish.x + v.z * this.wish.z) / s : 1; if (dot < -0.5) { v.x *= Math.exp(-16 * dt); v.z *= Math.exp(-16 * dt); v.x += this.wish.x * 150 * dt; v.z += this.wish.z * 150 * dt; } else { this.steer(20, dt); const n = s < top ? Math.min(top, s + 150 * dt) : damp(s, top, 2.4, dt); if (s < 1) { v.x = this.wish.x * n; v.z = this.wish.z * n; } else { const q = hlen(v); v.x *= n / q; v.z *= n / q; } } }
-    else { v.x *= Math.exp(-11 * dt); v.z *= Math.exp(-11 * dt); }
+    if (this.mag > 0.1) { const dot = s > 1 ? (v.x * this.wish.x + v.z * this.wish.z) / s : 1; if (dot < -0.5) { const br = Math.exp(-16 * S.mv.slide * dt), ac = 150 * Math.min(1.2, S.mv.acc) * (0.45 + 0.55 * S.mv.slide); v.x *= br; v.z *= br; v.x += this.wish.x * ac * dt; v.z += this.wish.z * ac * dt; } else { this.steer(6 + 14 * S.mv.slide, dt); const n = s < top ? Math.min(top, s + (s < 9 ? 150 : 150 * Math.min(1, S.mv.acc ** 2)) * S.mv.acc * dt) : damp(s, top, 2.4, dt); if (s < 1) { v.x = this.wish.x * n; v.z = this.wish.z * n; } else { const q = hlen(v); v.x *= n / q; v.z *= n / q; } } }
+    else { const br = Math.exp(-11 * S.mv.slide * dt); v.x *= br; v.z *= br; }
     v.y = -6; const H = G.city.move(this.pos, v, this.r, this.h, dt, this.hit); this.touch();
     if (H.wall && this.mag > 0.1 && this.wish.x * H.nx + this.wish.z * H.nz < -0.3) { this.onWall(H, Math.max(s, S.run)); return; }
     if (!H.ground) { v.y = 0; this.coy = 0.1; this.go('air'); }
     if (this.buf.jump > 0) this.jump(); else if (this.buf.swing > 0) { this.buf.swing = 0; this.jump(16); this.wait = 0.08; }
-    if ((this.stepT -= dt * hlen(v)) < 0 && hlen(v) > 6) { this.stepT = 7; G.snd.play('step'); if (hlen(v) > 30) { a.copy(this.pos).y -= this.h; G.fx.burst(a, C.hero, 2, 5, { life: 0.3, size: 0.09 }); } }
+    if ((this.stepT -= dt * hlen(v)) < 0 && hlen(v) > 6) { this.stepT = 5.2; G.snd.play('step'); { a.copy(this.pos).y -= this.h - 0.08; if (G.city.rain || S.water || this.pos.y < 2) { G.fx.ring(a, 1.1, G.fx.el.hot.foam, 0.4); for (let i = 0; i < 4; i++) G.fx.spark(a, b.set(rand(-2.4, 2.4), rand(1.5, 3.6), rand(-2.4, 2.4)), G.fx.el.hot.foam, 0.3, 0.035, 1, 0.02, 26); } } if (hlen(v) > 30) { a.copy(this.pos).y -= this.h; G.fx.burst(a, C.hero, 2, 5, { life: 0.3, size: 0.09 }); } }
   }
-  jump(power = 22.5, trick) { this.buf.jump = 0; this.vel.y = power; this.coy = 0; this.go('air'); this.wait = 0.17; this.jumpT = 0; this.pup.start(trick || 'leap', Math.random() < 0.5 ? 1 : -1); G.snd.play('jump'); this.pup.poke(UP, 0.45); a.copy(this.pos).y -= this.h; G.fx.ring(a, 2.6, C.hero, 0.28); G.tut?.('jump'); }
+  jump(power = 22.5, trick) { this.buf.jump = 0; this.vel.y = power * this.st.mv.jump; this.coy = 0; this.go('air'); this.wait = 0.17; this.jumpT = 0; this.pup.start(trick || 'leap', Math.random() < 0.5 ? 1 : -1); G.snd.play('jump'); this.pup.poke(UP, 0.45); a.copy(this.pos).y -= this.h; G.fx.ring(a, 2.6, C.hero, 0.28); G.tut?.('jump'); }
 
   air_(dt) {
-    const v = this.vel, S = this.st; this.coy -= dt; v.y -= (v.y > 0 ? (this.heldJ || this.held ? GRAV * 0.88 : GRAV * 1.3) : GRAV) * dt; if (this.pos.y > G.city.maxH + 25) v.y -= 40 * dt; if (this.held && !this.heldG) v.y -= 26 * this.tall * dt; this.glide = this.heldG && v.y < 2 && this.t > 0.22 && !G.city.near(this.pos.x, this.pos.z, 1, this.pos.y - 3, this.pos.y); if (this.glide) { v.y = damp(v.y, -5.5, 7, dt); const gs = hlen(v); if (gs < S.run * 1.15 && this.mag > 0.1) { v.x += this.wish.x * 40 * dt; v.z += this.wish.z * 40 * dt; } G.tut?.('glide'); } if (v.y < -62) v.y = -62;
-    if (this.mag > 0.1) { const s = hlen(v), top = S.run * 1.1 * this.speedK, cap = Math.max(damp(s, top, this.held ? 0.12 : 0.5, dt), top * this.mag); v.x += this.wish.x * 74 * this.mag * dt; v.z += this.wish.z * 74 * this.mag * dt; const n = hlen(v); if (n > cap) { v.x *= cap / n; v.z *= cap / n; } this.steer(5.5, dt); } else if (!this.held) { const k = Math.exp(-1.9 * dt); v.x *= k; v.z *= k; }
+    const v = this.vel, S = this.st; this.coy -= dt; v.y -= (v.y > 0 ? (this.heldJ || this.held ? GRAV * 0.88 : GRAV * 1.3) : GRAV) * S.mv.grav * dt; if (this.pos.y > G.city.maxH + 25) v.y -= 40 * dt; if (this.held && !this.heldG) v.y -= 26 * this.tall * dt; this.glide = this.heldG && v.y < 2 && this.t > 0.22 && !G.city.near(this.pos.x, this.pos.z, 1, this.pos.y - 3, this.pos.y); if (this.glide) { v.y = damp(v.y, -5.5, 7, dt); const gs = hlen(v); if (gs < S.run * 1.15 && this.mag > 0.1) { v.x += this.wish.x * 40 * dt; v.z += this.wish.z * 40 * dt; } G.tut?.('glide'); } if (v.y < -62) v.y = -62;
+    if (this.mag > 0.1) { const s = hlen(v), top = S.run * 1.1 * this.speedK, cap = Math.max(damp(s, top, this.held ? 0.12 : 0.5, dt), top * this.mag); { const s1 = hlen(v), al = s1 > 1 ? (v.x * this.wish.x + v.z * this.wish.z) / s1 : 1, q = (al < 0.2 && !this.held ? 1.7 : 1) * 88 * S.mv.air; v.x += this.wish.x * q * this.mag * dt; v.z += this.wish.z * q * this.mag * dt; if (al < -0.2 && !this.held) { const e2 = Math.exp(-3 * dt); v.x *= e2; v.z *= e2; } } const n = hlen(v); if (n > cap) { v.x *= cap / n; v.z *= cap / n; } this.steer(5.5, dt); } else if (!this.held) { const k = Math.exp(-1.9 * dt); v.x *= k; v.z *= k; }
     const H = G.city.move(this.pos, v, this.r, this.h, dt, this.hit);
     if (H.ground) { this.land(); return; }
     if (H.wall && (this.held || this.mag > 0.1 ? this.wish.x * H.nx + this.wish.z * H.nz < 0.35 : H.impact > 14)) { this.onWall(H, Math.max(H.impact, hlen(v), S.run)); return; }
@@ -84,7 +84,9 @@ export class Player extends Powers {
     if (this.buf.swing > 0 && this.wait <= 0 && this.lines > 0 && this.canAnchor()) { this.buf.swing = 0; this.startSwing(); return; }
     if (this.held && this.wait <= 0 && this.lines > 0 && v.y < clamp(5 - (this.pos.y - 18) * 0.85, -48, 5) && this.canAnchor()) this.startSwing();
   }
-  land() { this.landT = 0.2; if (this.air > 0.7 && hlen(this.vel) > 19) this.pup.start('roll'); else this.pup.trick = null; this.pup.poke(UP, -0.35 - Math.min(0.35, this.air * 0.25)); if (this.air > 0.8) { a.copy(this.pos).y -= this.h; G.fx.ring(a, 3, C.hero, 0.3); G.fx.burst(a, C.hero, 6, 9, { life: 0.3 }); G.shake = Math.max(G.shake, 0.12); } this.touch(); this.go('ground'); }
+  land() { this.landT = 0.2; if (this.air > 0.7 && hlen(this.vel) > 19) this.pup.start('roll'); else this.pup.trick = null; this.pup.poke(UP, -0.35 - Math.min(0.35, this.air * 0.25)); if (this.air > 0.8) { a.copy(this.pos).y -= this.h; G.fx.ring(a, 3, C.hero, 0.3); G.fx.burst(a, C.hero, 6, 9, { life: 0.3 }); G.shake = Math.max(G.shake, 0.12 * this.st.mv.land); } if (this.st.mv.land > 1.3 && this.air > 0.75) this.crash(); this.touch(); this.go('ground'); }
+  // Heavy elements turn an ordinary landing into a hit.
+  crash() { const S = this.st, k = Math.min(1, this.air / 2.2), r = (3.5 + 3.5 * k) * Math.sqrt(S.mv.land); a.copy(this.pos).y -= this.h * 0.9; const p = a.clone(); G.fx.el.dust(p, r); G.fx.el.scar(p, r * 0.9, 0, 1.1, this.color()); G.fx.ring(p, r, this.color(), 0.35); G.snd.play('big', 0.6); G.inp.buzz(70, 0.8); for (const q of G.enemies.slice()) if (q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) q.damage(S.dmg * (0.5 + 0.7 * k), { dir: w.subVectors(q.pos, p).setY(0).normalize().clone(), knock: 14, up: 12, special: true }); }
 
   // ---------- swinging ----------
   dir(out) { if (this.mag > 0.1) return out.copy(this.wish); const s = hlen(this.vel); if (s > 6) return out.set(this.vel.x / s, 0, this.vel.z / s); return G.cam.flat(out); }
@@ -106,8 +108,8 @@ export class Player extends Powers {
     this.go('swing'); G.snd.play('line'); G.inp.buzz(25, 0.2); G.fx.burst(w.vis, C.hero, 7, 9, { life: 0.3 }); G.tut?.('swing');
   }
   swing(dt) {
-    const w = this.sw, P = this.pos, v = this.vel, S = this.st; let top; w.L += clamp(w.goal - w.L, -29 * dt, 27 * dt); w.top = Math.min(S.swing * 1.28, w.top + 9 * dt); top = Math.max(w.top * this.speedK, 1);
-    v.y -= 47 * dt; this.steer(3.4, dt); const s0 = v.length(), rise = v.y > 0; // you drop fast, whip through the bottom, and float at the top
+    const w = this.sw, P = this.pos, v = this.vel, S = this.st; let top; w.L += clamp(w.goal - w.L, -29 * dt, 27 * dt); w.top = Math.min(S.swing * 1.28, w.top + 9 * S.mv.acc * dt); top = Math.max(w.top * this.speedK, 1);
+    v.y -= 47 * S.mv.swing ** 2.4 * dt; this.steer(3.4, dt); const s0 = v.length(), rise = v.y > 0; // you drop fast, whip through the bottom, and float at the top
     if (!rise && s0 < top * 1.3) v.multiplyScalar(1 + (22 * dt) / Math.max(s0, 12)); else if (rise && s0 < top * 0.86) v.multiplyScalar(1 + (34 * dt) / Math.max(s0, 12)); else if (s0 > top * 1.5) v.multiplyScalar(1 - 0.6 * dt);
     a.subVectors(P, w.A); const dist = a.length(); if (dist > w.L) { a.multiplyScalar(1 / dist); const out = v.dot(a); if (out > 0) { const s = v.length(); v.addScaledVector(a, -out); const n = v.length(); if (n > 1) v.multiplyScalar((s * 0.997) / n); } b.copy(w.A).addScaledVector(a, w.L).sub(P); const m = b.length(), mx = 40 * dt; if (m > mx) b.multiplyScalar(mx / m); v.addScaledVector(b, 1 / Math.max(dt, 0.004) * 0.12); P.add(b.multiplyScalar(0.88)); }
     const H = G.city.move(P, v, this.r, this.h, dt, this.hit);
@@ -121,7 +123,7 @@ export class Player extends Powers {
   get tall() { return clamp((this.pos.y - 42) / 45, 0, 1); } // 0 among the towers, 1 far above them
   release(perfect, auto) {
     const v = this.vel, s = v.length(); this.go('air'); const th = this.tall; this.wait = auto ? 0.2 + th * 0.9 : 0.06; if (th > 0 && v.y > 12) { const cut = (v.y - 12) * th * 0.75, h = hlen(v) || 1; v.y -= cut; v.x *= 1 + (cut * 0.5) / h; v.z *= 1 + (cut * 0.5) / h; } this.relT = 0; this.win = false; this.pup.start(pick(perfect ? ['cork', 'double', 'gainer'] : ['swan', 'barrel', 'back', 'gainer', 'front']), this.lastSide || 1);
-    if (perfect) { v.multiplyScalar(Math.min(1.14, (s + 6) / s)); v.y += 5; if (this.lines < this.st.lines) this.lines++; this.sling = true; this.addStyle(0.18, 'sling'); G.snd.play('perfect'); G.fovKick = 1; G.inp.buzz(50, 0.4); a.copy(v).normalize(); G.fx.ring(this.pos, 5, C.gold, 0.4, a); G.fx.burst(this.pos, C.gold, 14, 14, { dir: a, bias: -0.7 }); G.ui.pop('Perfect release', 'gold'); G.tut?.('perfect'); } else { if (auto) { v.y *= 0.86; const h = hlen(v) || 1; const k = Math.max(1 + 3 / h, Math.min(2.2, (this.st.swing * 0.74) / h)); v.x *= k; v.z *= k; } else v.y += 2; G.snd.play('release'); }
+    if (perfect) { v.multiplyScalar(Math.min(1.14, (s + 6) / s)); v.y += 5 + 7 * (1 - this.st.mv.grav); if (this.lines < this.st.lines) this.lines++; this.sling = true; this.addStyle(0.18, 'sling'); G.snd.play('perfect'); G.fovKick = 1; G.inp.buzz(50, 0.4); a.copy(v).normalize(); G.fx.ring(this.pos, 5, C.gold, 0.4, a); G.fx.burst(this.pos, C.gold, 14, 14, { dir: a, bias: -0.7 }); G.ui.pop('Perfect release', 'gold'); G.tut?.('perfect'); } else { if (auto) { v.y *= 0.86; const h = hlen(v) || 1; const k = Math.max(1 + 3 / h, Math.min(2.2, (this.st.swing * 0.74) / h)); v.x *= k; v.z *= k; } else v.y += 2; G.snd.play('release'); }
   }
 
   // Double tap: throw lines ahead and yank yourself forward. Steering sideways makes it a tight turn around a corner instead.
@@ -156,6 +158,35 @@ export class Player extends Powers {
     if ((this.stepT -= dt * v.length()) < 0) { this.stepT = 7; G.snd.play('step'); a.copy(P).addScaledVector(n, -0.6); G.fx.burst(a, C.hero, 2, 5, { life: 0.25, size: 0.08 }); }
   }
   pushOff(k) { this.buf.jump = 0; const v = this.vel; c.copy(v).setY(0); v.copy(c).multiplyScalar(0.8).addScaledVector(this.wn, 14 * k); if (this.mag > 0.1) { v.x += this.wish.x * 8.5; v.z += this.wish.z * 8.5; } v.y = 18; this.go('air'); this.wait = 0.16; this.pup.start('cork', Math.random() < 0.5 ? 1 : -1); G.snd.play('jump'); a.copy(this.pos).addScaledVector(this.wn, -this.r); G.fx.ring(a, 3, C.hero, 0.3, this.wn); }
+
+  // ---------- danger sense ----------
+  // Knows a hit is coming before it lands: from where, and how soon. While it is on, Dash becomes a dodge.
+  feel(dt) {
+    let T = 9, src = null; const P = this.pos; const see = (p, eta) => { if (eta < T) { T = eta; src = p; } };
+    for (const L of [G.enemies, G.big]) for (const q of L) if (q.alive && !q.hidden && q.threat > 0 && q.pos) { const D = q.pos.distanceTo(P), far = q.boss || L === G.big ? 60 : q.type === 'brute' ? 30 : 19; if (q.type === 'drone' || D > far) continue; if (!q.boss && L === G.enemies) { const h = Math.min(0.5, q.threat) + 0.1; a.copy(P).addScaledVector(this.vel, h).sub(q.pos); if (q.vel) a.addScaledVector(q.vel, -h); if (a.length() > (q.type === 'brute' ? 17 : 13)) continue; } see(q.pos, q.threat + (q.state === 'windup' ? Math.min(0.2, D / 60) : 0)); }
+    for (const o of G.orbs) if (!o.mine) { a.subVectors(P, o.pos); const D = a.length(), sp = o.vel.length() || 1, c1 = a.dot(o.vel) / (D * sp || 1); if (D < 34 && c1 > 0.965) see(o.pos, D / sp); }
+    const near = T < 0.56; this.danger = T < 0.46 ? src : null; const S = this.sen ||= { k: 0, d: V(), t: 9 }; S.t = T; if (near) { S.d.subVectors(src, P).normalize(); if (!S.on) { S.on = true; G.snd.play('sense'); G.inp.buzz(35, 0.35); } if (T < 0.3 && !S.hot) { S.hot = true; if (G.run.diff !== 'legend' && G.slowT <= 0 && this.inv <= 0) G.slowmo(0.62, 0.16, 0.9); } } else { S.on = S.hot = false; } S.k = damp(S.k, near ? 1 : 0, near ? 30 : 9, dt);
+  }
+  drawSense(p) {
+    const S = this.sen; if (!S || S.k < 0.03 || this.dead) return; const hot = S.t < 0.3, col = hot ? C.red : C.gold, h = a.copy(p.head).clone(), cam = G.cam.c, rt = b.set(1, 0, 0).applyQuaternion(cam.quaternion).clone(), up = c.set(0, 1, 0).applyQuaternion(cam.quaternion).clone(), x = S.d.dot(rt), y = S.d.dot(up), an = Math.atan2(y, x);
+    // a fan of light shards over her head, leaning toward the danger
+    for (let i = -3; i <= 3; i++) { const g = an + i * 0.27, fl = 0.75 + 0.25 * Math.sin(G.real * 38 + i * 2), r0 = 0.62, r1 = r0 + (0.62 - Math.abs(i) * 0.11) * fl * (hot ? 1.35 : 1); d.copy(h).addScaledVector(rt, Math.cos(g) * r0).addScaledVector(up, Math.sin(g) * r0); e.copy(h).addScaledVector(rt, Math.cos(g) * r1).addScaledVector(up, Math.sin(g) * r1); G.fx.line(d, e, 0.075 * S.k, col, S.k); G.fx.line(d, e, 0.02, C.white, S.k); }
+    // and a ring that closes in. When it touches her, the hit lands.
+    const u = clamp(S.t / 0.56, 0, 1), R = 1.1 + 2.6 * u, N = 26; for (let i = 0; i < N; i++) { const g = (i / N) * 6.2832, q = ((i + 1) / N) * 6.2832; d.copy(this.pos).addScaledVector(rt, Math.cos(g) * R).addScaledVector(up, Math.sin(g) * R); e.copy(this.pos).addScaledVector(rt, Math.cos(q) * R).addScaledVector(up, Math.sin(q) * R); G.fx.line(d, e, hot ? 0.075 : 0.045, col, 0.85 * S.k); }
+  }
+  // ---------- where you will come down ----------
+  predict() {
+    const M = this.mark ||= { p: V(), n: V(), on: 0, wall: false, pts: Array.from({ length: 40 }, () => V()), c: 0 }, air = ['air', 'swing', 'swipe', 'pull', 'dodging'].includes(this.state) || (this.state === 'dashing' && this.air > 0.1); const fl = G.city.floor(this.pos.x, this.pos.z, this.pos.y); if (!air || this.dead || this.pos.y - this.h - fl < 3.5) { M.on = damp(M.on, 0, 14, 1 / 60); return; }
+    const q = w.copy(this.pos), v = e.copy(this.vel), S = this.st, top = S.run * 1.1 * this.speedK, gr = GRAV * S.mv.grav; let hit = false; M.c = 0; M.wall = false; const s = 0.05;
+    for (let i = 0; i < 90; i++) { v.y -= (v.y > 0 ? gr * 1.2 : gr) * s; if (this.glide) v.y = Math.max(v.y, -5.5); if (v.y < -62) v.y = -62; if (this.mag > 0.1) { v.x += this.wish.x * 88 * this.mag * s; v.z += this.wish.z * 88 * this.mag * s; const n = hlen(v), cap = Math.max(damp(n, top, 0.6, s), top * this.mag); if (n > cap) { v.x *= cap / n; v.z *= cap / n; } } else { const k = Math.exp(-1.9 * s); v.x *= k; v.z *= k; }
+      q.addScaledVector(v, s); if (i % 2 === 0 && M.c < 40) M.pts[M.c++].copy(q); const f = G.city.floor(q.x, q.z, q.y - this.h + 1.6 - v.y * s); if (q.y - this.h <= f) { q.y = f + 0.08; hit = true; break; } if (G.city.near(q.x, q.z, this.r, q.y - 1, q.y + 1)) { M.wall = true; M.n.set(G.city.nx, 0, G.city.nz); hit = true; break; } }
+    if (hit) { M.on < 0.05 ? M.p.copy(q) : M.p.lerp(q, 0.4); M.on = damp(M.on, 1, 12, 1 / 60); } else M.on = damp(M.on, 0, 10, 1 / 60);
+  }
+  drawMark() {
+    const M = this.mark; if (!M || M.on < 0.04 || G.opt.mark === false) return; const D = M.p.distanceTo(this.pos), r = 1.25 + clamp(D * 0.025, 0, 1.6), col = M.wall ? C.gold : C.hero, N = 22, al = 0.75 * M.on; if (M.wall) { a.set(M.n.z, 0, -M.n.x); b.set(0, 1, 0); } else { a.set(1, 0, 0); b.set(0, 0, 1); }
+    for (const [R, k] of [[r, 1], [r * 0.45, 0.7]]) for (let i = 0; i < N; i++) { if (R === r && i % 11 > 8) continue; const g = (i / N) * 6.2832 + G.time * 0.7, h = ((i + 1) / N) * 6.2832 + G.time * 0.7; c.copy(M.p).addScaledVector(a, Math.cos(g) * R).addScaledVector(b, Math.sin(g) * R).addScaledVector(M.n, M.wall ? 0.15 : 0); d.copy(M.p).addScaledVector(a, Math.cos(h) * R).addScaledVector(b, Math.sin(h) * R).addScaledVector(M.n, M.wall ? 0.15 : 0); G.fx.line(c, d, 0.05 + D * 0.0009, col, al * k); }
+    if (!M.wall) { c.copy(M.p); d.copy(M.p).setY(M.p.y + Math.min(5, D * 0.2)); G.fx.line(c, d, 0.04, col, al * 0.6); } for (let i = 2; i < M.c; i += 2) G.fx.glow(M.pts[i], 0.16, col, al * 0.55 * (1 - i / 44), 0, false, 0.004);
+  }
 
   // ---------- dash and perfect dodge ----------
   dash() {
@@ -284,9 +315,9 @@ export class Player extends Powers {
   }
   // Set off the trick for this weapon and element, twice if the element is far enough along.
   fire1(base, t, D, big) { const S = this.st; if (!S.el || !t) return; this.tr.trick(S.el, base, t, D * 0.8, big); if (S.te >= 5) this.delay(0.3, () => { const q = t.alive ? t : this.acquire(16); if (q) this.tr.trick(S.el, base, q, D * 0.5, false); }); if (big && G.time - (this.said || -9) > 7) { this.said = G.time; G.ui.pop(G.sigName(S.el, base), 'gold'); } }
-  color() { const S = this.st; return this.driveT > 0 ? C.gold : S.el ? EC[S.el] : C.hero; }
+  color() { const S = this.st; return this.driveT > 0 ? C.gold : S.el ? EC[S.el] || (EC[S.el] = new C.red.constructor(ELEMENTS[S.el].color)) : C.hero; }
   element(q, dmg, sure) {
-    const S = this.st, k2 = S.te ? 0.8 + 0.1 * S.te : 1; void k2; if (sure) { if (S.fire) { q.burn = 3.4; q.burnD = S.dmg * 0.26 * S.fire; } if (S.frost) { q.freeze ? q.freeze(0.9 + 0.35 * S.frost) : (q.chill = 2); } if (S.volt) { q.shock ? q.shock(0.7 + 0.25 * S.volt) : 0; let n = S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 15) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.35, { dir: UP, knock: 2, up: 3 }); o.shock?.(0.4); } } return; }
+    const S = this.st; if (S.wind && (sure || Math.random() < 0.3) && !q.boss) q.vel.y = Math.max(q.vel.y, sure ? 13 : 7); if (S.water && (sure || Math.random() < 0.4)) { q.wet = G.time + 4; q.chill = Math.max(q.chill, 0.9); } if (S.metal && (sure || Math.random() < 0.35)) { q.frail = G.time + 3.5; if (q.armor > 0) q.armor = Math.max(0.01, q.armor - 0.25); } if (S.earth && (sure || Math.random() < 0.3)) { if (!q.boss) q.stun = Math.max(q.stun || 0, 0.7); G.fx.el.chunks(q.pos, sure ? 5 : 2, 9); } if (sure) { if (S.fire) { q.burn = 3.4; q.burnD = S.dmg * 0.26 * S.fire; } if (S.frost) { q.freeze ? q.freeze(0.9 + 0.35 * S.frost) : (q.chill = 2); } if (S.volt) { q.shock ? q.shock(0.7 + 0.25 * S.volt) : 0; let n = S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 15) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.35, { dir: UP, knock: 2, up: 3 }); o.shock?.(0.4); } } return; }
     if (S.fire && Math.random() < 0.2 + 0.15 * S.fire) { q.burn = 3; q.burnD = S.dmg * 0.22 * S.fire; } if (S.frost && Math.random() < 0.18 + 0.14 * S.frost) q.chill = 1.6 + 0.6 * S.frost;
     if (S.volt && Math.random() < 0.2 + 0.12 * S.volt) { let n = 1 + S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 14) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.5, { dir: b.subVectors(o.pos, q.pos).normalize(), knock: 6, up: 2 }); } }
   }
@@ -351,7 +382,7 @@ export class Player extends Powers {
         if (p.air(dt)) { this.still = 0; break; } this.still = (this.still || 0) + dt;
         if (v.y < -33) { this.roll = (this.roll || 0) + dt; p.set(POSES.dive, 9); p.tw = Math.sin(this.roll * 2.2) * 0.7; p.flip *= Math.exp(-8 * dt); } else { this.roll = 0; p.settle(dt, 8); p.flail(dt); if (this.still > 0.9 && v.y > -26) p.start(pick(['barrel', 'swan', 'front', 'cork']), pick([-1, 1])); }
     }
-    p.aim(d, e, k, dt); p.step(dt); if (dt > 0) shape(this, p.gel, dt); p.eye = G.cam.pos;
+    p.aim(d, e, k, dt); p.step(dt); if (dt > 0) shape(this, p.gel, dt); p.eye = G.cam.pos; p.gel.lite = this.state === 'air' || this.state === 'swing' ? this.st.mv.grav * 0.8 : this.st.mv.grav;
   }
   effects(dt) {
     const s = this.vel.length(), fx = G.fx, P = this.pos; if (s > 27 && Math.random() < (s - 24) * dt * 1.1 && !G.low) { a.copy(this.vel).multiplyScalar(1 / s); b.copy(G.cam.pos).addScaledVector(a, rand(14, 34)).add(c.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(9)); fx.spark(b, a.multiplyScalar(-26), C.white, 0.24, 0.02, 0.5, 0.07); }
@@ -365,7 +396,8 @@ export class Player extends Powers {
     for (let i = this.trail.length - 1; i >= 0; i--) { const g = this.trail[i]; g.t -= dt; if (g.t <= 0) { this.trail.splice(i, 1); continue; } B.bodies.add('hero', g.m, { a: p.look.col, b: p.look.col2, glow: p.look.glow, rim: dr ? GOLD : BLUE, fade: (g.t / 0.24) ** 1.5 * 0.55, ghost: true }); }
     p.away = this.away; if (this.state !== 'strike' || this.t / this.dur > 0.62) p.lashTo = this.state === 'power' && this.pw?.k === 'reel' && this.pw.L?.[0] ? this.pw.L[0].pos : null; p.draw(B, bp); b.copy(this.vel); if (b.lengthSq() < 9) b.copy(this.face); b.normalize().negate(); G.fx.cloth(p.neck, this.vel, b, dt, false);
     if (this.state === 'swing') { const s = this.sw, h = this.lastSide > 0 ? p.handL : p.hand; void h; G.fx.glow(s.vis, 2.2, this.win ? C.gold : C.hero, 0.8); }
-    this.drawPowers(B, dt); G.fx.lamp(bp, this.boost.rage > 0 ? C.red : dr ? C.gold : C.hero, dr || this.boost.rage > 0 ? 1.6 : 0.5, dr ? 13 : 9);
+    { const f = G.city.floor(this.pos.x, this.pos.z, this.pos.y), y = this.pos.y - this.h - f, k = clamp(1 - y / 5, 0, 1), c0 = p.look.uGlow; if (k > 0.02) G.fx.floorGlow(this.pos.x, this.pos.z, 2.6 + y * 0.4, 2.6 + y * 0.4, 0, c0[0], c0[1], c0[2], 0.2 * k, f + 0.075); }
+    this.drawPowers(B, dt); this.drawSense(p); this.drawMark(); G.fx.lamp(bp, this.boost.rage > 0 ? C.red : dr ? C.gold : C.hero, dr || this.boost.rage > 0 ? 1.6 : 0.5, dr ? 13 : 9);
     if (this.state === 'pull') for (const s of this.cr ? [0] : [0, 1]) { const h = this.cr ? (this.cr.s > 0 ? p.handL : p.hand) : s ? p.hand : p.handL, q = this.pA[s]; if (this.t < 0.24) { void h; G.fx.glow(q, 1.6, C.hero, 0.8); } }
     if (dr) G.fx.glow(bp, 2.6, col, 0.22); if (this.boost.rage > 0) G.fx.glow(bp, 3, C.red, 0.3); if (this.boost.shield > 0) { G.fx.glow(bp, 2.1, C.frost, 0.8, 2); G.fx.glow(bp, 2.6, C.frost, 0.16); }
     if (this.state === 'dashing' && this.guide?.alive) G.fx.glow(this.guide.pos, (this.guide.rad || 1) * 2.4, C.hero, 0.9, 1, true, 0.03);
@@ -374,5 +406,5 @@ export class Player extends Powers {
     if (n && !this.dead) { a.subVectors(n.pos, this.pos); const far = a.length(), al = clamp((far - 12) / 10, 0, 1); if (al > 0) { a.normalize(); b.crossVectors(a, UP).normalize(); const t = c.copy(bp).addScaledVector(a, 3.3), A1 = d.copy(t).addScaledVector(a, -0.62).addScaledVector(b, 0.5); G.fx.line(t, A1, 0.1, C.red, al); G.fx.line(t, e.copy(A1).addScaledVector(b, -1), 0.1, C.red, al); } }
   }
 }
-const EC = { fire: C.fire, volt: C.volt, frost: C.frost, plasma: C.plasma, steam: C.steam, glass: C.glass };
+const EC = { wind: C.wind, water: C.water, metal: C.steel, earth: C.earth, fire: C.fire, volt: C.volt, frost: C.frost, plasma: C.plasma, steam: C.steam, glass: C.glass };
 const BLUE = rgb(0x38c8ff, 0.9), GOLD = rgb(0xffb93f, 1.4), GLB = rgb(0x3fe4ff), GLG = rgb(0xffc23f);

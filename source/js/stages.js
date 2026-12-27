@@ -121,12 +121,22 @@ export class Stage {
   }
   bossDown() { G.slowmo(0.15, 1.6); this.finish(2.6); }
   finish(wait = 1.5) { if (this.done) return; this.done = true; if (this.hunter) { this.hunter.alive = false; this.hunter.dt = 0; } G.orbs.length = G.items.length = G.pups.length = 0; for (const e of G.enemies) if (e.alive && !e.boss) { e.hp = 0; e.elite = false; e.alive = false; e.t = 0; e.vel.set(rand(-8, 8), 12, rand(-8, 8)); e.threat = 0; } G.snd.play('clear'); G.player.inv = 9; G.cleared(wait); }
+  // Where to go right now, and what to do there, in plain words.
+  get goal() {
+    const P = G.player.pos, near = (L) => L.reduce((m, e) => (!m || e.pos.distanceToSquared(P) < m.pos.distanceToSquared(P) ? e : m), null), k = this.p.kind, foes = G.enemies.filter((e) => e.alive && !e.hidden); if (this.done || k === 'free') return null; if (G.pickups.length) return { p: G.pickups[0].pos, col: '#ffd23f', t: 'Grab the gold reward' };
+    if (k === 'clear') { const e = near(foes), n = Math.max(0, this.p.quota - this.kills); return { p: e?.pos, col: '#ff5a4a', t: n === 1 ? 'Knock out the last one' : `Knock out ${n} more enemies` }; }
+    if (k === 'chase') { const L = foes.filter((e) => e.type === 'courier'), e = near(L), n = this.p.targets - this.caught; return { p: e?.pos, col: '#ffd23f', t: `Catch the gold courier${n > 1 ? `s. ${n} to go` : ''}` }; }
+    if (k === 'collect') { const q = this.nextItem(), n = this.p.need - this.got, m = this.p.relics - this.relics; return { p: q?.pos, col: q?.relic ? '#ffd23f' : '#5ff2ff', t: n > 0 ? `Collect ${n} more blue shards` : `Find the ${m > 1 ? `${m} gold relics` : 'last gold relic'} on the rooftops` }; }
+    if (k === 'escape') return { p: this.gates[this.gi], col: '#5dff9b', t: `Reach the green ring. ${this.p.gates - this.gi} to go` };
+    if (k === 'boss') { const c = foes.filter((e) => e.type === 'core'), e = c.length ? near(c) : this.boss; return { p: e?.pos, col: '#ff8a1f', t: this.p.boss === 'rival' ? (this.boss.state === 'down' ? 'She is open. Hit her with everything' : 'Keep hitting to break her guard') : this.p.boss === 'serpent' ? (this.boss.head.hidden ? 'Smash the glowing cores on its back' : 'Attack its head') : this.boss.heart.hidden ? 'Smash the glowing joints' : 'Climb up and hit its heart' }; }
+    return null;
+  }
   // Shown at the top of the screen.
   hud() {
-    const p = this.p; if (p.kind === 'clear') return { main: `${Math.max(0, p.quota - this.kills)}`, sub: 'left', k: this.kills / p.quota, time: this.t, par: p.par };
-    if (p.kind === 'chase') return { main: `${this.caught}/${p.targets}`, sub: this.over ? 'Overtime: you are losing health' : 'caught', k: clamp(1 - this.t / p.time, 0, 1), time: Math.max(0, p.time - this.t), warn: p.time - this.t < 15 };
-    if (p.kind === 'collect') return { main: `${Math.min(this.got, p.need)}/${p.need}`, sub: `shards, ${this.relics} of ${p.relics} relics`, k: (Math.min(1, this.got / p.need) * 2 + this.relics / p.relics) / 3, time: this.t, par: p.par };
-    if (p.kind === 'escape') return { main: `${this.gi}/${p.gates}`, sub: `gates. It is ${Math.max(0, Math.round(this.hunter.pos.distanceTo(G.player.pos) / 3) * 3)} m behind you`, k: this.gi / p.gates, time: this.t, par: p.par };
+    const p = this.p; if (p.kind === 'clear') return { main: `${Math.max(0, p.quota - this.kills)}`, sub: '', k: this.kills / p.quota, time: this.t, par: p.par };
+    if (p.kind === 'chase') return { main: `${this.caught}/${p.targets}`, sub: this.over ? 'Overtime: you are losing health' : '', k: clamp(1 - this.t / p.time, 0, 1), time: Math.max(0, p.time - this.t), warn: p.time - this.t < 15 };
+    if (p.kind === 'collect') return { main: `${Math.min(this.got, p.need)}/${p.need}`, sub: `${this.relics} of ${p.relics} relics found`, k: (Math.min(1, this.got / p.need) * 2 + this.relics / p.relics) / 3, time: this.t, par: p.par };
+    if (p.kind === 'escape') return { main: `${this.gi}/${p.gates}`, sub: `It is ${Math.max(0, Math.round(this.hunter.pos.distanceTo(G.player.pos) / 3) * 3)} m behind you`, k: this.gi / p.gates, time: this.t, par: p.par };
     if (p.kind === 'boss') return { main: this.boss?.name || p.name, sub: '', k: this.boss?.frac ?? 0, boss: true, time: this.t, par: p.par }; return { main: 'Free roam', sub: 'no danger here', k: 0, free: true };
   }
 }

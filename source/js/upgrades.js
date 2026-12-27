@@ -1,5 +1,5 @@
 import { G } from './util.js';
-import { WEAPONS, POWER, ELEMENTS, BASES, fuseWeapon, fuseElement, sigs } from './arms.js';
+import { WEAPONS, POWER, ELEMENTS, PURE, BASES, fuseWeapon, fuseElement, sigs, moveOf, feelOf } from './arms.js';
 export { WEAPONS, POWER, ELEMENTS };
 // Weapons, upgrades, and how they add up into the hero's numbers.
 // kind: fight, move, body, element, weapon. max = how many times it can be taken.
@@ -46,9 +46,9 @@ export const WMAX = 6, EMAX = 6;
 export function stats(run) {
   const L = (k) => (run.levels[k] || 0) + (run.inf?.[k] || 0), w = WEAPONS[run.weapon] || WEAPONS.fists, D = DIFF[run.diff], tw = L('wp'), els = [run.elem, run.elem2].filter(Boolean), te = els.length ? L('el') : 0, el = els.length > 1 ? fuseElement(...els) : els[0] || null, has = (k) => (els.includes(k) ? Math.min(3, 1 + (te >> 1)) : 0);
   return {
-    el, te, tw, len: tw * 0.8, size: 1 + 0.085 * tw, pw: w.pw.map((id) => ({ id, ...POWER[id], cd: POWER[id].cd * 0.84 ** L('cool') })), focus: 1 + 0.35 * L('focus'), area: 1 + 0.2 * L('area'), areaD: 1 + 0.25 * L('area'), chg: 1 + 0.25 * L('cool'), echo: L('echo') + (tw >= 5 ? 1 : 0), after: L('after'), ram: L('ram'),
+    el, te, tw, els, mv: moveOf(els), wind: has('wind'), water: has('water'), metal: has('metal'), earth: has('earth'), len: tw * 0.8, size: 1 + 0.085 * tw, pw: w.pw.map((id) => ({ id, ...POWER[id], cd: POWER[id].cd * 0.84 ** L('cool') })), focus: 1 + 0.35 * L('focus'), area: 1 + 0.2 * L('area'), areaD: 1 + 0.25 * L('area'), chg: 1 + 0.25 * L('cool'), echo: L('echo') + (tw >= 5 ? 1 : 0), after: L('after'), ram: L('ram'),
     w, armed: !!w.look, maxHp: 100 + 25 * L('vital'), hurt: D.hurt * 0.87 ** L('guard'), beat: w.beat + (tw >= 3 ? 1 : 0), every: Math.max(2, 6 - (tw >= 6 ? 2 : tw >= 3 ? 1 : 0) - (te >= 6 ? 2 : te >= 3 ? 1 : 0)),
-    run: 19.5 * G.pace * (1 + 0.08 * L('swift')), swing: 40 * G.pace * (1 + 0.08 * L('swift')), lines: 4 + D.lines + 2 * L('lines'), dashes: 2 + L('dash'), dashCd: 0.95 * 0.82 ** L('dash'), hops: 2 + L('hop'),
+    run: 19.5 * moveOf(els).run * G.pace * (1 + 0.08 * L('swift')), swing: 40 * moveOf(els).swing * G.pace * (1 + 0.08 * L('swift')), lines: 4 + D.lines + 2 * L('lines'), dashes: 2 + L('dash'), dashCd: 0.95 * 0.82 ** L('dash'), hops: 2 + L('hop'),
     dmg: 11 * w.dmg * 1.2 ** L('power') * 1.16 ** tw, spd: w.spd * 1.13 ** L('speed'), combo: 4 + L('combo') + (tw >= 4 ? 1 : 0),
     range: 13.5 * (1 + 0.25 * L('reach')) + w.reach, reach: 2.7 + w.reach + tw * 0.16, cleave: Math.max(w.cleave ? w.cleave + tw * 0.3 : tw >= 2 ? 3 : 0, L('cleave') ? 3 + 1.3 * L('cleave') : 0) + (w.cleave && L('cleave') ? L('cleave') : 0),
     wave: L('wave'), burst: L('burst'), crit: 0.05 + w.crit + 0.1 * L('crit'), slam: L('slam'), sling: L('sling'), leech: L('leech') * 2, counter: L('counter'),
@@ -64,11 +64,11 @@ const weaponCard = (r, w, tag) => ({ id: w, set: 'weapon', kind: 'weapon', tag, 
 export function offer(run, n) {
   const L = run.levels, out = [], extra = n > 3;
   if (!run.path) return ['fists', ...pickN(BASES, n > 2 ? n - 1 : 1)].map((w) => weaponCard(run, w, 'Choose your weapon'));
-  if (!run.elem) return pickN(['fire', 'volt', 'frost'], Math.min(3, Math.max(2, n))).map((k) => ({ id: k, set: 'elem', kind: 'element', tag: 'Choose your element', name: ELEMENTS[k].name, color: ELEMENTS[k].color, text: says(run.weapon, k) }));
+  if (!run.elem) return pickN(PURE, Math.min(4, Math.max(2, n))).map((k) => ({ id: k, set: 'elem', kind: 'element', tag: 'Choose your element', name: ELEMENTS[k].name, color: ELEMENTS[k].color, text: `${says(run.weapon, k)} <i>${ELEMENTS[k].feel}.</i>` }));
   const W = WEAPONS[run.weapon], wl = L.wp || 0, el = L.el || 1;
   if (W.base.length === 1 && wl >= 2) { const o = pickN(['fists', ...BASES].filter((x) => x !== run.weapon), 3), F = o.flatMap((x) => pickN(fuseWeapon(run.weapon, x), 1)); if (run.weapon === 'daggers' || run.weapon === 'staff') F.unshift(...pickN(['glaive', 'chucks'], 1)); for (const w of [...new Set(F)].slice(0, extra ? 2 : 1)) out.push(weaponCard(run, w, `${WEAPONS[WEAPONS[w].base[0]].name} + ${WEAPONS[WEAPONS[w].base[1]].name.toLowerCase()}`)); }
   else if (wl < WMAX) out.push({ id: 'wp', kind: 'weapon', tag: 'Weapon', name: `${W.name} ${wl + 1}`, max: WMAX, text: MASTERY[wl] });
-  if (!run.elem2 && el >= 2) { const k = pickN(['fire', 'volt', 'frost'].filter((x) => x !== run.elem), 1)[0], f = fuseElement(run.elem, k); out.push({ id: k, set: 'elem2', kind: 'element', tag: `${ELEMENTS[run.elem].name} + ${ELEMENTS[k].name}`, name: ELEMENTS[f].name, color: ELEMENTS[f].color, text: says(run.weapon, f) }); }
+  if (!run.elem2 && el >= 2) for (const k of pickN(PURE.filter((x) => x !== run.elem), extra && out.length < 2 ? 2 : 1)) { const f = fuseElement(run.elem, k); out.push({ id: k, set: 'elem2', kind: 'element', tag: `${ELEMENTS[run.elem].name} + ${ELEMENTS[k].name}`, name: ELEMENTS[f].name, color: ELEMENTS[f].color, text: `${ELEMENTS[f].text || says(run.weapon, f)} <i>She ${feelOf([run.elem, k]).replace('faster', 'is faster').replace('quick', 'is quick').replace('slow to', 'is slow to').replace('heavy', 'is heavy').replace('evenly', 'is evenly')}.</i>` }); }
   else if (el < EMAX) out.push({ id: 'el', kind: 'element', tag: 'Element', name: `${ELEMENTS[elOf(run)].name} ${el + 1}`, color: ELEMENTS[elOf(run)].color, max: EMAX, text: ATTUNE[el] });
   if (n < 3 && out.length > 1) return pickN(out, 1).concat(tech(run, 1));
   out.push(...tech(run, Math.max(1, n - out.length)));

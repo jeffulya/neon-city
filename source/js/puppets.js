@@ -15,6 +15,7 @@ const GEO = {
   octa: new THREE.SphereGeometry(0.5, 26, 18), box: pebble(0.24), ring: new THREE.TorusGeometry(0.5, 0.05, 10, 44).rotateX(Math.PI / 2),
   spike: lathe([[0, 0.001, 0.001], ...steps(12, (t) => [t, 1 * (1 - t) ** 0.8 + 0.015, (1 - t) ** 0.8 + 0.015, 0, t * t * 0.25]), [1.01, 0.001, 0.001, 0, 0.25]], 16),
   ice: (() => { const g = new THREE.CylinderGeometry(0.42, 0.5, 0.72, 6, 1).toNonIndexed(), t = new THREE.ConeGeometry(0.42, 0.28, 6, 1).toNonIndexed(); g.translate(0, 0.36, 0); t.translate(0, 0.86, 0); const P = [...g.attributes.position.array, ...t.attributes.position.array], o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(P.filter((_, i) => i % 3 === 0).map((_, i) => i)); o.computeVertexNormals(); return o; })(),
+  rock: (() => { const g = new THREE.IcosahedronGeometry(0.56, 1), p = g.attributes.position, m = new Map(); for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(); if (!m.has(k)) m.set(k, 0.72 + Math.random() * 0.45); const s = m.get(k); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s); } g.setIndex([...Array(p.count).keys()]); g.computeVertexNormals(); return g; })(),
   rod: lathe([[0, 0.001, 0.001], [0, 0.8, 0.8], [0.02, 1, 1], [0.98, 1, 1], [1, 0.8, 0.8], [1, 0.001, 0.001]], 14),
   blade: lathe([[0, 0.001, 0.001], [0, 1, 1], ...steps(14, (t) => [0.02 + t * 0.9, 0.95 - 0.35 * t, 1 - 0.25 * t, 0, -0.55 * t * t]), [1, 0.05, 0.05, 0, -0.95]], 12),
 };

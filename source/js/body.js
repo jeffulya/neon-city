@@ -5,8 +5,8 @@ import { THREE, V, clamp } from './util.js';
 // Bones: 0 hips, 1 chest, 2 head, 3-5 left arm, 6-8 right arm, 9-11 left leg, 12-14 right leg, 15 belly
 // The hero also has boneless limbs: six soft links per arm and leg (16-39), and four tendrils from the head (40-55).
 const PARENT = [-1, 15, 1, 1, 3, 4, 1, 6, 7, 0, 9, 10, 0, 12, 13, 0];
-export const LINK = { 3: 16, 6: 22, 9: 28, 12: 34 }, TAIL = [40, 44, 48, 52], TN = 4; for (const k in LINK) for (let i = 0; i < 6; i++) PARENT[LINK[k] + i] = i ? LINK[k] + i - 1 : k < 9 ? 1 : 0; for (const t of TAIL) for (let i = 0; i < TN; i++) PARENT[t + i] = i ? t + i - 1 : 2;
-export const NB = 56, NJ = 16, ARM = 0.108, LEGL = 0.176, TL = 0.17;
+export const LINK = { 3: 16, 6: 22, 9: 28, 12: 34 }, TAIL = [], TN = 4; for (const k in LINK) for (let i = 0; i < 6; i++) PARENT[LINK[k] + i] = i ? LINK[k] + i - 1 : k < 9 ? 1 : 0; for (const t of TAIL) for (let i = 0; i < TN; i++) PARENT[t + i] = i ? t + i - 1 : 2;
+export const NB = 40, NJ = 16, ARM = 0.108, LEGL = 0.176, TL = 0.17;
 const near = PARENT.map((p, i) => PARENT.map((q, j) => i === j || p === j || q === i)), near2 = near.map((r, i) => r.map((v, j) => v || (i > 15 && j > 15 && Math.abs(i - j) === 2 && r.some((x, k) => x && near[k][j]))));
 
 // Proportions. sh shoulders, ar arm thickness, lg leg thickness, ch chest, ha hands, hd head, ft feet, wa waist

@@ -1,5 +1,5 @@
 // Final picture: smooth edges, light that glows, film-style contrast.
-import { THREE } from './util.js';
+import { THREE, G } from './util.js';
 import { HASH } from './cityview.js';
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 export class Post {
@@ -49,6 +49,6 @@ export class Post {
     const gl = this.gl; gl.setRenderTarget(this.rt); gl.autoClear = true; gl.render(scene, cam); let src = this.rt; const F = this.fin.uniforms, M = this.mir.uniforms; F.rk.value = this.deep && bloom && this.mirror !== false ? 1 : 0; if (F.rk.value) { M.t.value = this.rt.texture; M.dp.value = this.rt.depthTexture; M.iV.value = cam.matrixWorld; M.V.value = cam.matrixWorldInverse; M.PM.value = cam.projectionMatrix; M.iP.value = cam.projectionMatrixInverse; M.cp.value.setFromMatrixPosition(cam.matrixWorld); M.px.value.set(1 / this.w, 1 / this.h); this.pass(this.mir, this.half, true); F.rf.value = this.half.texture; F.rp.value.set(1 / this.half.width, 1 / this.half.height); } const n = bloom ? 6 : 4;
     for (let i = 0; i < n; i++) { const D = this.down.uniforms; D.t.value = src.texture; D.px.value.set(1 / src.width, 1 / src.height); D.first.value = i ? 0 : 1; this.pass(this.down, this.L[i], true); src = this.L[i]; }
     for (let i = n - 1; i > 0; i--) { const U = this.up.uniforms; U.t.value = this.L[i].texture; U.px.value.set(1 / this.L[i].width, 1 / this.L[i].height); U.k.value = 0.86; this.pass(this.up, this.L[i - 1], false); }
-    this.fin.uniforms.t.value = this.rt.texture; this.fin.uniforms.b.value = this.L[0].texture; this.pass(this.fin, null, true); gl.autoClear = true;
+    if (bloom) { const bw = Math.max(2, this.w >> 1), bh = Math.max(2, this.h >> 1); if (!this.bg || this.bg.width !== bw || this.bg.height !== bh) { this.bg?.dispose(); this.bg = new THREE.WebGLRenderTarget(bw, bh, { type: this.float ? THREE.HalfFloatType : THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); } const D = this.down.uniforms; D.t.value = this.rt.texture; D.px.value.set(1 / this.w, 1 / this.h); D.first.value = 0; this.pass(this.down, this.bg, true); G.bg = this.bg.texture; G.bgW = this.w; G.bgH = this.h; } else G.bg = null; this.fin.uniforms.t.value = this.rt.texture; this.fin.uniforms.b.value = this.L[0].texture; this.pass(this.fin, null, true); gl.autoClear = true;
   }
 }

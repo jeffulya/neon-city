@@ -8,7 +8,7 @@ import { Tricks } from './tricks.js';
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), m = V(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), YY = V(0, 1, 0);
 export class Powers {
   resetPowers() { this.tr = new Tricks(this); this.pcd = [0, 0]; this.pmx = [1, 1]; this.chg = null; this.pw = null; this.later = []; this.fires = []; this.boost.surge = 0; this.boost.inf = 0; if (this.run.inf) { this.run.inf = null; this.refresh(); } }
-  get elemental() { const S = this.st; return S.fire || S.volt || S.frost; }
+  get elemental() { const S = this.st; return S.el; }
   delay(t, f) { this.later.push({ t, f }); }
 
   powerInput(dt, inp) {

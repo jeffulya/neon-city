@@ -1,13 +1,39 @@
 // Weapons, how they fuse, how elements fuse, and what every weapon does with every element.
 // Two weapons melt into one new one. Two elements melt into a third. Each fused weapon keeps the tricks of both parents.
+// mv = how the element moves her. run, acc (how fast she gets going), swing, grav, jump, air (steering in the air), slide (1 = grippy), land (how hard she lands).
+const MV = (o) => ({ run: 1, acc: 1, swing: 1, grav: 1, jump: 1, air: 1, slide: 1, land: 1, ...o });
 export const ELEMENTS = {
-  fire:   { name: 'Fire', word: 'burn', color: '#ff8a3a', text: 'Embers and black smoke. Damage that keeps going after you move on.' },
-  volt:   { name: 'Lightning', word: 'stun', color: '#8fb0ff', text: 'Current that jumps. One hit becomes many, and dashes and powers stun.' },
-  frost:  { name: 'Frost', word: 'freeze', color: '#9ff0ff', text: 'Ice that grows. Slow them, freeze them, then break them.' },
-  plasma: { name: 'Plasma', of: ['fire', 'volt'], color: '#ff6ad8', text: 'Fire and lightning. White-hot energy that hangs in the air and keeps arcing.' },
-  steam:  { name: 'Steam', of: ['fire', 'frost'], color: '#ffd9c8', text: 'Fire and frost. Hot meets cold, and the pressure has to go somewhere.' },
-  glass:  { name: 'Stormglass', of: ['volt', 'frost'], color: '#b8c8ff', text: 'Lightning and frost. Ice that conducts. Every crystal is a lightning rod.' },
+  fire:   { name: 'Fire', color: '#ff8a3a', feel: 'Quick off the mark, light in the air', mv: MV({ run: 1.04, acc: 1.45, swing: 1.06, grav: 0.92, jump: 1.08, land: 0.9 }) },
+  volt:   { name: 'Lightning', color: '#8fb0ff', feel: 'Runs faster than anything', mv: MV({ run: 1.2, acc: 1.8, swing: 1.04 }) },
+  frost:  { name: 'Frost', color: '#9ff0ff', feel: 'Slides on ice, fast and far', mv: MV({ run: 1.12, slide: 0.24, acc: 0.85 }) },
+  wind:   { name: 'Wind', color: '#c8ffe8', feel: 'Jumps higher, floats longer, flies farther', mv: MV({ run: 1.04, acc: 1.4, swing: 1.1, grav: 0.72, jump: 1.16, air: 1.35, land: 0.5 }) },
+  water:  { name: 'Water', color: '#4aa8ff', feel: 'Glides and surfs along the ground', mv: MV({ run: 1.1, slide: 0.36, swing: 1.05, air: 1.1, land: 0.8 }) },
+  metal:  { name: 'Metal', color: '#dfe6f4', feel: 'Heavy. Slow to start, hits the ground like a truck', mv: MV({ run: 0.95, acc: 0.42, swing: 0.9, grav: 1.24, jump: 0.95, air: 0.85, land: 2 }) },
+  earth:  { name: 'Earth', color: '#e0a052', feel: 'The heaviest. Slow swings, thunderous landings', mv: MV({ run: 0.93, acc: 0.48, swing: 0.87, grav: 1.3, jump: 0.93, air: 0.85, land: 2.4 }) },
+  plasma: { name: 'Plasma', of: ['fire', 'volt'], color: '#ff6ad8' }, steam: { name: 'Steam', of: ['fire', 'frost'], color: '#ffd9c8' }, glass: { name: 'Stormglass', of: ['volt', 'frost'], color: '#b8c8ff' },
+  wildfire: { name: 'Wildfire', of: ['fire', 'wind'], color: '#ffb14a', text: 'A burning whirlwind wanders off on its own and sets fire to whatever it catches.' },
+  boil:   { name: 'Boiling point', of: ['fire', 'water'], color: '#ff9a8a', text: 'The ground floods with boiling water. Bubbles swell and burst under their feet.' },
+  molten: { name: 'Molten steel', of: ['fire', 'metal'], color: '#ffa04a', text: 'Red-hot slugs rain down and weld enemies to the spot.' },
+  magma:  { name: 'Magma', of: ['fire', 'earth'], color: '#ff5a2a', text: 'A small volcano opens and lobs lava bombs at everyone nearby.' },
+  thunder: { name: 'Thunderhead', of: ['volt', 'wind'], color: '#a8b8ff', text: 'A storm cloud forms overhead, follows them, and keeps striking.' },
+  livewater: { name: 'Live water', of: ['volt', 'water'], color: '#5ac8ff', text: 'A pool spreads out and electrifies everyone standing in it.' },
+  magnet: { name: 'Magnetism', of: ['volt', 'metal'], color: '#b8a8ff', text: 'Drags everyone together, crushes them into a ball, then flings them apart.' },
+  tesla:  { name: 'Tesla stones', of: ['volt', 'earth'], color: '#d8b0ff', text: 'Stone pillars rise and throw lightning to each other.' },
+  blizzard: { name: 'Blizzard', of: ['frost', 'wind'], color: '#d8f6ff', text: 'A wall of snow blasts forward, slowing and freezing everything in it.' },
+  tide:   { name: 'Frozen tide', of: ['frost', 'water'], color: '#7fd8ff', text: 'A wave rolls out and freezes solid with enemies inside it.' },
+  coldsteel: { name: 'Cold steel', of: ['frost', 'metal'], color: '#c0e0f4', text: 'Icicle swords form in the air, aim, and drop one by one.' },
+  perma:  { name: 'Permafrost', of: ['frost', 'earth'], color: '#a8d0d8', text: 'The ground freezes in plates, then each plate blows upward.' },
+  spout:  { name: 'Waterspout', of: ['wind', 'water'], color: '#7fe0f0', text: 'Sucks them up a spinning column of water and drops them.' },
+  razor:  { name: 'Razor wind', of: ['wind', 'metal'], color: '#dff4ee', text: 'A whirl of steel splinters spins outward, cutting as it grows.' },
+  sand:   { name: 'Sandstorm', of: ['wind', 'earth'], color: '#f0cc88', text: 'Blinds everyone nearby. They cannot attack, and the sand wears them down.' },
+  mercury: { name: 'Quicksilver', of: ['water', 'metal'], color: '#c8dcf8', text: 'A blob of liquid metal leaps from enemy to enemy as a spike.' },
+  mud:    { name: 'Quicksand', of: ['water', 'earth'], color: '#c8925a', text: 'The street turns soft. They sink, get stuck, then get spat out.' },
+  ore:    { name: 'Iron spine', of: ['metal', 'earth'], color: '#d0a890', text: 'A ridge of raw ore tears up through the street in every direction.' },
 };
+export const PURE = ['fire', 'volt', 'frost', 'wind', 'water', 'metal', 'earth'];
+// Two elements average out, so wind and metal together feel close to normal.
+export function moveOf(els) { const o = MV({}); if (els.length) for (const k in o) o[k] = Math.pow(els.reduce((p, e) => p * ELEMENTS[e].mv[k], 1), 1 / els.length); return o; }
+export function feelOf(els) { const m = moveOf(els), t = []; if (m.run > 1.07) t.push('faster on foot'); if (m.acc > 1.25) t.push('quick to start'); if (m.acc < 0.75) t.push('slow to start'); if (m.grav < 0.9) t.push('floats'); if (m.jump > 1.05) t.push('jumps higher'); if (m.slide < 0.6) t.push('slides'); if (m.grav > 1.12) t.push('heavy'); if (m.land > 1.4) t.push('lands hard'); return t.length ? t.slice(0, 3).join(', ') : 'evenly balanced'; }
 export const fuseElement = (a, b) => Object.keys(ELEMENTS).find((k) => ELEMENTS[k].of?.includes(a) && ELEMENTS[k].of.includes(b));
 
 // base = the parents whose tricks it uses. dmg, spd, reach, cleave, crit, knock shape every swing. beat = small extra hits inside each swing.
@@ -84,6 +110,38 @@ export const SIG = {
     hammer:  ['Glacier', 'Ice spikes rise in a widening line and throw them into the air.'],
     whip:    ['Frostbite chain', 'Roots them where they stand. The cold spreads to their neighbors.'],
   },
+  wind: {
+    fists:   ['Air cannon', 'A palm strike sends a cone of air that throws everyone in it.'],
+    daggers: ['Cutting breeze', 'Every wound lets out a breeze that curves around to cut the others.'],
+    katana:  ['Vacuum cut', 'The cut leaves empty air behind. It snaps shut and pulls them all in.'],
+    staff:   ['Tailspin', 'Lifts everyone around you into a spinning updraft.'],
+    hammer:  ['Downburst', 'Slams the air itself down, flattening them before it blasts outward.'],
+    whip:    ['Slipstream', 'Whips them into the air and keeps them there for you to follow.'],
+  },
+  water: {
+    fists:   ['Breaker', 'A wave rolls out from the punch and carries enemies with it.'],
+    daggers: ['Riptide', 'Wounds pull on each other. Cut enemies are dragged into one spot.'],
+    katana:  ['Tide line', 'A blade of water flies out, turns around and comes back through them.'],
+    staff:   ['Whirlpool', 'Spins enemies around you in a tightening circle.'],
+    hammer:  ['Depth charge', 'Traps them in a bubble that lifts, squeezes and bursts.'],
+    whip:    ['Undertow', 'Sweeps their legs and drags the whole group toward you, soaked.'],
+  },
+  metal: {
+    fists:   ['Iron skin', 'Heavy blows ring like a bell, and steel covers you to block the next hit.'],
+    daggers: ['Shrapnel', 'Steel splinters burst out and tear through whoever stands behind.'],
+    katana:  ['Thousand edges', 'Swords form in the air around you and fire one after another.'],
+    staff:   ['Rebar', 'Steel rods punch up through the street and pin them in place.'],
+    hammer:  ['Anvil', 'An anvil the size of a car drops on them.'],
+    whip:    ['Chain gang', 'Chains lash them together, then snap tight and smash them into each other.'],
+  },
+  earth: {
+    fists:   ['Boulder', 'Punches a boulder loose. It rolls on and flattens everything in the way.'],
+    daggers: ['Obsidian', 'Black glass grows from the wound, then shatters.'],
+    katana:  ['Split earth', 'The street opens along the cut and two walls of rock slam shut.'],
+    staff:   ['Standing stones', 'A ring of pillars shoots up around you, then topples outward.'],
+    hammer:  ['Tremor', 'Three rings roll out through the ground, each bigger than the last.'],
+    whip:    ['Rip up', 'Tears a slab out of the road and flings it.'],
+  },
   plasma: {
     fists:   ['Hand of the sun', 'Punches loose a slow ball of plasma that zaps everything it passes.'],
     daggers: ['Arc mines', 'Leaves hovering mines that fire beams to each other. Enemies caught between burn.'],
@@ -109,4 +167,5 @@ export const SIG = {
     whip:    ['Rail line', 'Lines them up on a magnetic rail and fires them along it.'],
   },
 };
-export const sigs = (w, el) => (el ? WEAPONS[w].base.map((b) => SIG[el][b]) : []);
+// Fused elements either have their own trick for each weapon, or mix both parents' tricks and add one of their own.
+export const sigs = (w, el) => { if (!el) return []; if (SIG[el]) return WEAPONS[w].base.map((b) => SIG[el][b]); const E = ELEMENTS[el]; return [[E.name, E.text], ...WEAPONS[w].base.flatMap((b) => E.of.map((k) => SIG[k][b]))]; };

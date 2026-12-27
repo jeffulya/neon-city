@@ -13,7 +13,7 @@ export class Input {
     root.addEventListener('pointerdown', (e) => this.down(e), o); addEventListener('pointermove', (e) => this.move(e), o); addEventListener('pointerup', (e) => this.up(e)); addEventListener('pointercancel', (e) => this.up(e));
     root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('touchstart', (e) => { if (this.live && !e.target.closest('button')) e.preventDefault(); }, o); root.addEventListener('touchmove', (e) => { if (this.live) e.preventDefault(); }, o);
   }
-  static MAP = { Space: 'jump', KeyF: 'swing', KeyC: 'dodge', KeyQ: 'dodge', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'drive', KeyR: 'p1', KeyG: 'p2', Digit1: 'p1', Digit2: 'p2', Escape: 'pause', KeyP: 'pause' };
+  static MAP = { Space: 'jump', KeyF: 'swing', KeyC: 'dash', KeyQ: 'dash', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'drive', KeyR: 'p1', KeyG: 'p2', Digit1: 'p1', Digit2: 'p2', Escape: 'pause', KeyP: 'pause' };
   key(e, on) {
     if (e.repeat) { if (this.live) e.preventDefault(); return; }
     if (on) { this.keys.add(e.code); this.setDev('keys'); } else this.keys.delete(e.code);
@@ -28,18 +28,20 @@ export class Input {
   btnAt(x, y) { let best = null, bd = 1.35; for (const b of this.btns) { if (b.id === 'drive' && !G.driveReady) continue; const d = Math.hypot(x - b.x, y - b.y) / b.r; if (d < bd) { bd = d; best = b; } } return best; }
   down(e) {
     if (!this.live || e.target.closest('button')) return; const [x, y] = this.at(e);
-    if (e.pointerType === 'mouse') { this.setDev('keys'); if (!document.pointerLockElement && this.root.requestPointerLock) { try { const p = this.root.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here: the camera steers itself */ } } const a = e.button === 0 ? 'attack' : e.button === 2 ? 'heavy' : 'dodge'; this.press[a] = true; this.keys.add('m' + e.button); return; }
+    if (e.pointerType === 'mouse') { this.setDev('keys'); if (!document.pointerLockElement && this.root.requestPointerLock) { try { const p = this.root.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here: the camera steers itself */ } } const a = e.button === 0 ? 'attack' : e.button === 2 ? 'heavy' : 'dash'; this.press[a] = true; this.keys.add('m' + e.button); return; }
     this.setDev('touch'); e.preventDefault(); this.lastT = performance.now(); try { if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); } catch { /* nothing to release */ } const p = { x, y, sx: x, sy: y, kind: 'look' }; const W = this.rot ? innerHeight : innerWidth;
     const b = this.btnAt(x, y);
     if (b) { p.kind = 'btn'; p.b = b.id; this.press[b.id] = true; b.el.classList.add('on'); }
     else if (x < W * 0.46 && !this.stick) { p.kind = 'stick'; this.stick = p; this.els.base.style.transform = `translate(${x}px,${y}px)`; this.els.base.classList.add('on'); }
+    if (p.kind === 'look') { const n = performance.now(); if (n - (this.tapAt || 0) < 300) this.press.recenter = true; this.tapAt = n; }
     this.ptr.set(e.pointerId, p);
   }
   move(e) {
     if (e.pointerType === 'mouse') { if (this.live && document.pointerLockElement) { this.lx += e.movementX * 0.0024 * this.sens; this.ly += e.movementY * 0.0024 * this.sens; } return; }
     const p = this.ptr.get(e.pointerId); if (!p) return; e.preventDefault(); const [x, y] = this.at(e);
-    if (p.kind === 'look') { this.lx += (x - p.x) * 0.0065 * this.sens; this.ly += (y - p.y) * 0.0065 * this.sens; }
-    if (p.kind === 'btn') { const b = this.btnAt(x, y); if (b && b.id !== p.b) { this.btns.find((q) => q.id === p.b).el.classList.remove('on'); p.b = b.id; this.press[b.id] = true; b.el.classList.add('on'); } }
+    // Any finger that is not on the stick can turn the view, even one holding a button. Faster swipes turn further.
+    if (p.kind === 'btn' && !p.turn && Math.hypot(x - p.sx, y - p.sy) > 15) p.turn = true;
+    if (p.kind === 'look' || p.turn) { const dx = x - p.x, dy = y - p.y, k = 0.0088 * (1 + Math.min(1.1, Math.hypot(dx, dy) * 0.045)) * this.sens; this.lx += dx * k; this.ly += dy * k * 0.8; }
     if (p.kind === 'stick') { const R = 52, dx = x - p.sx, dy = y - p.sy, d = Math.hypot(dx, dy); if (d > R * 1.5) { p.sx += (dx / d) * (d - R * 1.5); p.sy += (dy / d) * (d - R * 1.5); this.els.base.style.transform = `translate(${p.sx}px,${p.sy}px)`; } }
     p.x = x; p.y = y;
   }
@@ -49,6 +51,7 @@ export class Input {
     if (p.kind === 'btn') this.btns.find((q) => q.id === p.b).el.classList.remove('on'); if (p === this.stick) { this.stick = null; this.els.base.classList.remove('on'); this.els.knob.style.transform = ''; }
   }
   clearTouch() { this.ptr.clear(); this.stick = null; this.els.base.classList.remove('on'); this.btns.forEach((b) => b.el.classList.remove('on')); }
+  get looking() { for (const p of this.ptr.values()) if (p.kind === 'look' || p.turn) return true; return false; }
   touchHeld(id) { for (const p of this.ptr.values()) if (p.kind === 'btn' && p.b === id) return true; return false; }
 
   poll(dt) {
@@ -66,7 +69,7 @@ export class Input {
       if (gx || gy || rx || ry || g.buttons.some((b) => b.pressed)) this.setDev('pad');
       if (gx || gy) { x = gx; y = -gy; } this.lx += rx * Math.abs(rx) * 3.4 * dt * this.sens; this.ly += ry * Math.abs(ry) * 2.4 * dt * this.sens;
       const was = this.pads, now = { a: B(0), b: B(1), x: B(2), y: B(3), lb: B(4), rb: B(5), lt: B(6), rt: B(7), st: B(9), r3: B(11), up: B(12) || g.axes[1] < -0.6, down: B(13) || g.axes[1] > 0.6, left: B(14) || g.axes[0] < -0.6, right: B(15) || g.axes[0] > 0.6 }, hit = (q) => now[q] && !was[q];
-      if (hit('a')) this.press.jump = true; if (hit('rt')) this.press.swing = true; if (hit('x')) this.press.attack = true; if (hit('y')) this.press.heavy = true; if (hit('b')) this.press.dodge = true; if (hit('lt')) this.press.dash = true; if (hit('lb')) this.press.p1 = true; if (hit('rb')) this.press.p2 = true; if (hit('r3')) this.press.drive = true; if (hit('st')) this.press.pause = true;
+      if (hit('a')) this.press.jump = true; if (hit('rt')) this.press.swing = true; if (hit('x')) this.press.attack = true; if (hit('y')) this.press.heavy = true; if (hit('b')) this.press.dash = true; if (hit('lt')) this.press.dash = true; if (hit('lb')) this.press.p1 = true; if (hit('rb')) this.press.p2 = true; if (hit('r3')) this.press.drive = true; if (hit('st')) this.press.pause = true;
       this.hold.jump ||= now.a; this.hold.glide ||= now.a; this.hold.swing ||= now.rt; this.hold.attack ||= now.x; this.hold.p1 ||= now.lb; this.hold.p2 ||= now.rb;
       if (!this.live) { for (const q of ['up', 'down', 'left', 'right']) if (hit(q)) this.nav.push(q); if (hit('a')) this.nav.push('ok'); if (hit('b')) this.nav.push('back'); }
       this.pads = now;
