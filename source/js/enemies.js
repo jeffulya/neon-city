@@ -7,11 +7,11 @@ import { PITCH } from './city.js';
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), m = V();
 const RED = 0xff3b2a;
 export const TYPES = {
-  runner:  { grit: 5, hp: 50, dmg: 11, spd: 25, r: 0.7, h: 1.25, look: { body: 'grunt', scale: 1.32, col: rgb(0xc22a1e), col2: rgb(0x1c0a10), glow: rgb(0xff9a2f), out: rgb(RED, 0.9) }, score: 100 },
-  blade:   { grit: 4, hp: 74, dmg: 14, spd: 30, r: 0.7, h: 1.3, look: { body: 'blade', scale: 1.4, col: rgb(0xd0187c), col2: rgb(0x1c0820), glow: rgb(0xff8fe0), out: rgb(0xff2fa0, 1), weapon: { kind: 'blade', len: 1.0, wide: 1, col: rgb(0xff5fc0, 0.8) } }, score: 180 },
-  drone:   { hp: 30, dmg: 9, spd: 27, r: 0.9, h: 0.9, fly: true, look: { col: rgb(0xe06a12), col2: rgb(0x2a1608), glow: rgb(0xffc04a, 1), out: rgb(0xff8a1f, 1) }, score: 130 },
-  brute:   { grit: 6, hp: 240, dmg: 22, spd: 19, r: 1.3, h: 2.1, rad: 1.5, armor: true, look: { body: 'brute', scale: 2.1, col: rgb(0x6a22b8), col2: rgb(0x140a24), glow: rgb(0xd68aff), out: rgb(0xa040ff, 1.1) }, score: 320 },
-  courier: { hp: 125, dmg: 0, spd: 35, r: 0.7, h: 1.3, look: { body: 'courier', scale: 1.36, col: rgb(0xffae12), col2: rgb(0x2c1a06), glow: rgb(0xfff2c0), out: rgb(0xffd23f, 1.3), boardOn: true }, score: 600 },
+  runner:  { grit: 5, hp: 50, dmg: 11, spd: 14.5, r: 0.7, h: 1.25, look: { body: 'grunt', scale: 1.32, col: rgb(0xc22a1e), col2: rgb(0x1c0a10), glow: rgb(0xff9a2f), out: rgb(RED, 0.9) }, score: 100 },
+  blade:   { grit: 4, hp: 74, dmg: 14, spd: 17.5, r: 0.7, h: 1.3, look: { body: 'blade', scale: 1.4, col: rgb(0xd0187c), col2: rgb(0x1c0820), glow: rgb(0xff8fe0), out: rgb(0xff2fa0, 1), weapon: { kind: 'blade', len: 1.0, wide: 1, col: rgb(0xff5fc0, 0.8) } }, score: 180 },
+  drone:   { hp: 30, dmg: 9, spd: 17, r: 0.9, h: 0.9, fly: true, look: { col: rgb(0xe06a12), col2: rgb(0x2a1608), glow: rgb(0xffc04a, 1), out: rgb(0xff8a1f, 1) }, score: 130 },
+  brute:   { grit: 6, hp: 240, dmg: 22, spd: 11, r: 1.3, h: 2.1, rad: 1.5, armor: true, look: { body: 'brute', scale: 2.1, col: rgb(0x6a22b8), col2: rgb(0x140a24), glow: rgb(0xd68aff), out: rgb(0xa040ff, 1.1) }, score: 320 },
+  courier: { hp: 125, dmg: 0, spd: 23, r: 0.7, h: 1.3, look: { body: 'courier', scale: 1.36, col: rgb(0xffae12), col2: rgb(0x2c1a06), glow: rgb(0xfff2c0), out: rgb(0xffd23f, 1.3), boardOn: true }, score: 600 },
   dummy:   { hp: 60, dmg: 0, spd: 9, r: 0.7, h: 1.25, look: { body: 'grunt', scale: 1.32, col: rgb(0xb86a2a), col2: rgb(0x24140a), glow: rgb(0xffd08a), out: rgb(0xff9a3a, 0.8) }, score: 0 },
 };
 let uid = 0;
@@ -117,7 +117,7 @@ export class Enemy {
       const i = this.node ? this.node[0] : Math.round((p.x + G.city.half) / PITCH), j = this.node ? this.node[1] : Math.round((p.z + G.city.half) / PITCH); let best = null, bs = -1e9; for (const [q, w] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + q, z = j + w; if (x < 1 || z < 1 || x > n - 1 || z > n - 1) continue; node(x, z, a); const away = a.distanceTo(P.pos) - D; let s = away * 1.0 + rand(0, 30); if (this.prev && x === this.prev[0] && z === this.prev[1]) s -= 70; s -= Math.max(Math.abs(x - n / 2), Math.abs(z - n / 2)) * 4; if (s > bs) { bs = s; best = [x, z]; } }
       this.prev = this.node; this.node = best || [clamp(i, 1, n - 1), clamp(j, 1, n - 1)]; this.alt = pick([3, 9, 16, 24, 32]); this.goal = node(...this.node, V()); this.nodeT = 5;
     }
-    this.burstT = (this.burstT ?? 0) - dt; if (D < 13 && this.burstT < -2.6) { this.burstT = 0.9; G.fx.ring(p, 4, C.gold, 0.3); G.snd.play('dash'); } const near = clamp((D - 15) / 60, 0, 1), sp = (this.burstT > 0 ? 50 : 37 - near * 13) * (G.diff.spd * 0.5 + 0.5) * (this.tired > 0 ? 0.55 : 1) * (G.stage.i < 5 ? 0.88 : 1) * (1 - 0.42 * clamp((G.stage.t - 15) / (G.stage.p.time || 100), 0, 1.7)); this.tired = (this.tired || 0) - dt; if (this.burstT > -0.05 && this.burstT < 0) this.tired = 1.7;
+    this.burstT = (this.burstT ?? 0) - dt; if (D < 13 && this.burstT < -2.6) { this.burstT = 0.9; G.fx.ring(p, 4, C.gold, 0.3); G.snd.play('dash'); } const near = clamp((D - 15) / 60, 0, 1), sp = (this.burstT > 0 ? 26 : 19 - near * 6.5) * (G.diff.spd * 0.5 + 0.5) * (this.tired > 0 ? 0.55 : 1) * (G.stage.i < 5 ? 0.88 : 1) * (1 - 0.42 * clamp((G.stage.t - 15) / (G.stage.p.time || 100), 0, 1.7)); this.tired = (this.tired || 0) - dt; if (this.burstT > -0.05 && this.burstT < 0) this.tired = 1.7;
     a.subVectors(this.goal, p); a.y *= 1.3; a.normalize().multiplyScalar(sp); dampV(v, a, 3.4, dt); G.city.move(p, v, this.r, this.h, dt, this.hit); if (this.hit.wall) { v.y += 120 * dt; v.x += this.hit.nx * 8; v.z += this.hit.nz * 8; } if (hlen(v) > 2) this.face.set(v.x, 0, v.z).normalize(); if (Math.random() < 0.7) G.fx.spark(a.copy(p).add(b.set(0, -1.2, 0)), b.copy(v).multiplyScalar(-0.15), C.gold, 0.6, 0.22, 2); this.threat = 0;
   }
 

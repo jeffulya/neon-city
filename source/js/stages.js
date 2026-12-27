@@ -7,20 +7,20 @@ import { PITCH } from './city.js';
 
 // A full run: three acts. par = seconds for the speed bonus.
 export const PLAN = [
-  { kind: 'clear', name: 'First blood', quota: 18, cap: 6, mix: { runner: 5, drone: 1 }, par: 70, n: 7, theme: 'neon' },
-  { kind: 'chase', name: 'Catch the couriers', targets: 2, cap: 3, mix: { runner: 3, drone: 1 }, time: 120, par: 60, n: 9, theme: 'neon' },
-  { kind: 'collect', name: 'Lost signal', shards: 34, need: 22, relics: 2, cap: 4, mix: { runner: 4, drone: 2 }, par: 110, n: 9, theme: 'neon' },
-  { kind: 'clear', name: 'Rooftop brawl', quota: 30, cap: 8, mix: { runner: 5, drone: 2, blade: 1 }, elite: 1, par: 95, n: 7, theme: 'neon' },
-  { kind: 'boss', name: 'Vanta', boss: 'rival', cap: 0, par: 100, n: 7, theme: 'neon' },
-  { kind: 'clear', name: 'Heavy company', quota: 34, cap: 9, mix: { runner: 5, drone: 2, brute: 1.4 }, elite: 1, par: 100, n: 7, theme: 'acid' },
-  { kind: 'escape', name: 'Outrun the Leviathan', gates: 17, cap: 2, mix: { drone: 1 }, par: 62, n: 11, theme: 'acid' },
-  { kind: 'clear', name: 'Blade gang', quota: 40, cap: 10, mix: { runner: 4, drone: 2, blade: 2.5, brute: 0.6 }, elite: 2, par: 115, n: 7, theme: 'acid' },
-  { kind: 'boss', name: 'The Leviathan', boss: 'serpent', cap: 2, mix: { drone: 1, runner: 1 }, par: 130, n: 9, theme: 'acid' },
-  { kind: 'clear', name: 'Lockdown', quota: 46, cap: 11, mix: { runner: 4, drone: 3, blade: 2.5, brute: 1.6 }, elite: 2, par: 125, n: 7, theme: 'royal' },
-  { kind: 'collect', name: 'City of secrets', shards: 50, need: 32, relics: 3, cap: 5, mix: { runner: 3, drone: 2, blade: 2, brute: 0.6 }, par: 160, n: 11, theme: 'royal' },
-  { kind: 'chase', name: 'No one gets away', targets: 4, cap: 5, mix: { runner: 2, blade: 2, drone: 1 }, time: 150, par: 95, n: 9, theme: 'royal' },
-  { kind: 'clear', name: 'The whole city', quota: 56, cap: 13, mix: { runner: 4, drone: 3, blade: 3, brute: 2 }, elite: 3, par: 150, n: 9, theme: 'royal' },
-  { kind: 'boss', name: 'The Colossus', boss: 'colossus', cap: 3, mix: { runner: 2, drone: 1 }, par: 170, n: 9, arena: 2, theme: 'royal' },
+  { kind: 'clear', name: 'First blood', quota: 18, cap: 6, mix: { runner: 5, drone: 1 }, par: 84, n: 7, theme: 'neon' },
+  { kind: 'chase', name: 'Catch the couriers', targets: 2, cap: 3, mix: { runner: 3, drone: 1 }, time: 162, par: 84, n: 9, theme: 'neon' },
+  { kind: 'collect', name: 'Lost signal', shards: 34, need: 22, relics: 2, cap: 4, mix: { runner: 4, drone: 2 }, par: 154, n: 9, theme: 'neon' },
+  { kind: 'clear', name: 'Rooftop brawl', quota: 30, cap: 8, mix: { runner: 5, drone: 2, blade: 1 }, elite: 1, par: 114, n: 7, theme: 'neon' },
+  { kind: 'boss', name: 'Vanta', boss: 'rival', cap: 0, par: 120, n: 7, theme: 'neon' },
+  { kind: 'clear', name: 'Heavy company', quota: 34, cap: 9, mix: { runner: 5, drone: 2, brute: 1.4 }, elite: 1, par: 120, n: 7, theme: 'acid' },
+  { kind: 'escape', name: 'Outrun the Leviathan', gates: 17, cap: 2, mix: { drone: 1 }, par: 86, n: 11, theme: 'acid' },
+  { kind: 'clear', name: 'Blade gang', quota: 40, cap: 10, mix: { runner: 4, drone: 2, blade: 2.5, brute: 0.6 }, elite: 2, par: 138, n: 7, theme: 'acid' },
+  { kind: 'boss', name: 'The Leviathan', boss: 'serpent', cap: 2, mix: { drone: 1, runner: 1 }, par: 156, n: 9, theme: 'acid' },
+  { kind: 'clear', name: 'Lockdown', quota: 46, cap: 11, mix: { runner: 4, drone: 3, blade: 2.5, brute: 1.6 }, elite: 2, par: 150, n: 7, theme: 'royal' },
+  { kind: 'collect', name: 'City of secrets', shards: 50, need: 32, relics: 3, cap: 5, mix: { runner: 3, drone: 2, blade: 2, brute: 0.6 }, par: 224, n: 11, theme: 'royal' },
+  { kind: 'chase', name: 'No one gets away', targets: 4, cap: 5, mix: { runner: 2, blade: 2, drone: 1 }, time: 202, par: 133, n: 9, theme: 'royal' },
+  { kind: 'clear', name: 'The whole city', quota: 56, cap: 13, mix: { runner: 4, drone: 3, blade: 3, brute: 2 }, elite: 3, par: 180, n: 9, theme: 'royal' },
+  { kind: 'boss', name: 'The Colossus', boss: 'colossus', cap: 3, mix: { runner: 2, drone: 1 }, par: 204, n: 9, arena: 2, theme: 'royal' },
 ];
 export const KIND = {
   clear: ['Knock out everyone', 'Finish fast for a better reward.'],
@@ -32,7 +32,7 @@ export const KIND = {
 const BOSS_TIP = { rival: 'Keep hitting to break its guard, then unload.', serpent: 'Destroy the glowing cores along its back.', colossus: 'Break the glowing joints, then hit the heart.' };
 
 export const PUPS = { rage: ['Rage', 'Double damage', '#ff5a4a', C.red], haste: ['Haste', 'Everything faster', '#5dff9b', C.green], shield: ['Shield', 'Blocks two hits', '#9ff0ff', C.frost], heal: ['Repair', 'Health back', '#ff7ad0', C.pink], surge: ['Surge', 'Powers recharge at once', '#ffe05a', C.gold], blaze: ['Blaze', 'Powers and dashes burn', '#ff8a3a', C.fire], storm: ['Storm', 'Powers and dashes stun', '#9fb8ff', C.volt], ice: ['Deep freeze', 'Powers and dashes freeze', '#aef4ff', C.frost] };
-export function explorePlan(w) { return { kind: 'collect', name: ['The old quarter', 'Glass heights', 'Midnight mile', 'The undercity', 'Crown district'][w % 5], shards: 40 + Math.min(40, w * 5), need: 30 + Math.min(34, w * 4), relics: 3 + Math.min(3, (w / 2) | 0), cap: Math.min(11, 4 + w), mix: { runner: 4, drone: 2, blade: w > 0 ? 1 + w * 0.3 : 0, brute: w > 1 ? 0.6 + w * 0.15 : 0 }, par: 170 + w * 12, n: 11, theme: ['neon', 'royal', 'acid'][w % 3] }; }
+export function explorePlan(w) { return { kind: 'collect', name: ['The old quarter', 'Glass heights', 'Midnight mile', 'The undercity', 'Crown district'][w % 5], shards: 40 + Math.min(40, w * 5), need: 30 + Math.min(34, w * 4), relics: 3 + Math.min(3, (w / 2) | 0), cap: Math.min(11, 4 + w), mix: { runner: 4, drone: 2, blade: w > 0 ? 1 + w * 0.3 : 0, brute: w > 1 ? 0.6 + w * 0.15 : 0 }, par: 235 + w * 15, n: 11, theme: ['neon', 'royal', 'acid'][w % 3] }; }
 
 export function endlessPlan(w) {
   const b = w % 5 === 4; if (b) return { kind: 'boss', name: `Wave ${w + 1}`, boss: ['rival', 'serpent', 'colossus'][((w / 5) | 0) % 3], cap: 3, mix: { runner: 2, drone: 1 }, par: 150, n: 9, arena: ((w / 5) | 0) % 3 === 2 ? 2 : 0, theme: ['neon', 'acid', 'royal'][((w / 5) | 0) % 3] };

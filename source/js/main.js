@@ -16,9 +16,9 @@ import { DIFF, offer, take, WEAPONS } from './upgrades.js';
 
 const root = document.getElementById('g'), canvas = document.getElementById('c');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nc.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem('nc.' + k) : localStorage.setItem('nc.' + k, JSON.stringify(v)); } catch { /* private mode: play without saving */ } } };
-G.opt = { diff: 'flow', look: 'auto', gfx: 'auto', far: 0, shake: 1, inv: false, nums: true, sens: 0.5, mus: 0.6, sfx: 0.8, ...store.get('opt', {}) };
+G.opt = { diff: 'flow', look: 'auto', gfx: 'auto', far: 0, shake: 1, inv: false, nums: true, pace: 1, sens: 0.5, mus: 0.6, sfx: 0.8, ...store.get('opt', {}) };
 if (!DIFF[G.opt.diff]) G.opt.diff = 'flow';
-G.diff = DIFF[G.opt.diff]; G.big = []; G.items = []; G.pups = []; G.tempo = 1; G.stats = { kills: 0, dmg: 0, hurt: 0, style: 0, dodges: 0 };
+G.diff = DIFF[G.opt.diff]; G.big = []; G.pace = G.opt.pace; G.items = []; G.pups = []; G.tempo = 1; G.stats = { kills: 0, dmg: 0, hurt: 0, style: 0, dodges: 0 };
 
 const mobile = matchMedia('(pointer:coarse)').matches;
 const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); const post = new Post(gl); G.setGrade = (T) => { post.fin.uniforms.ex.value = T.ex; post.fin.uniforms.bl.value = T.light > 0.5 ? 0.35 : 0.75; };
@@ -91,7 +91,7 @@ const hs = (v) => Math.hypot(v.x, v.z);
 function sim(real) {
   const P = G.player; if (G.slowT > 0) { G.slowT -= real; if (G.slowT <= 0) { G.slow = 1; G.pslow = 1; } } let k = G.slow, pk = G.pslow ?? 1; if (G.slowT > 0 && G.slowT < 0.15) { const u = 1 - G.slowT / 0.15; k += (1 - k) * u; pk += (1 - pk) * u; } if (G.stop > 0) { G.stop -= real; k *= 0.05; pk *= 0.05; }
   // Travel runs a touch fast; time thickens when you trade blows.
-  const eng = P.engage > 0 || P.state === 'zip' ? 0.74 : hs(P.vel) > 24 ? 1.09 : 1; G.tempo += (eng - G.tempo) * (1 - Math.exp(-real * (eng < G.tempo ? 16 : 6))); k *= G.tempo; pk *= G.tempo < 1 ? 1 - (1 - G.tempo) * 0.6 : G.tempo;
+  const eng = P.engage > 0 || P.state === 'zip' ? 0.85 : 1; G.tempo += (eng - G.tempo) * (1 - Math.exp(-real * (eng < G.tempo ? 16 : 6))); k *= G.tempo; pk *= G.tempo < 1 ? 1 - (1 - G.tempo) * 0.6 : G.tempo;
   const w = real * k, pd = real * pk, n = Math.max(1, Math.ceil(Math.max(w, pd) / (1 / 80))), dt = w / n, pdt = pd / n;
   for (let i = 0; i < n; i++) {
     G.time += dt; P.update(pdt, inp); G.stage.update(dt); for (let j = G.enemies.length - 1; j >= 0; j--) if (!G.enemies[j].update(dt)) G.enemies.splice(j, 1); for (let j = G.big.length - 1; j >= 0; j--) if (!G.big[j].update(dt)) { G.big[j].hide?.free(); G.big.splice(j, 1); } updateOrbs(dt); if (P.dead) continue;

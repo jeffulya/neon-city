@@ -3,13 +3,15 @@
 import { THREE, V, clamp } from './util.js';
 
 // Bones: 0 hips, 1 chest, 2 head, 3-5 left arm, 6-8 right arm, 9-11 left leg, 12-14 right leg, 15 belly
+// The hero also has boneless limbs: six soft links per arm and leg (16-39), and two tendrils from the head (40-49).
 const PARENT = [-1, 15, 1, 1, 3, 4, 1, 6, 7, 0, 9, 10, 0, 12, 13, 0];
-export const NB = 16;
-const near = PARENT.map((p, i) => PARENT.map((q, j) => i === j || p === j || q === i));
+export const LINK = { 3: 16, 6: 22, 9: 28, 12: 34 }, TAIL = [40, 45]; for (const k in LINK) for (let i = 0; i < 6; i++) PARENT[LINK[k] + i] = i ? LINK[k] + i - 1 : k < 9 ? 1 : 0; for (const t of TAIL) for (let i = 0; i < 5; i++) PARENT[t + i] = i ? t + i - 1 : 2;
+export const NB = 50, NJ = 16, ARM = 0.108, LEGL = 0.176, TL = 0.17;
+const near = PARENT.map((p, i) => PARENT.map((q, j) => i === j || p === j || q === i)), near2 = near.map((r, i) => r.map((v, j) => v || (i > 15 && j > 15 && Math.abs(i - j) === 2 && r.some((x, k) => x && near[k][j]))));
 
 // Proportions. sh shoulders, ar arm thickness, lg leg thickness, ch chest, ha hands, hd head, ft feet, wa waist
 const DIMS = {
-  hero:    { sh: 1, ar: 1, lg: 1, ch: 1, ha: 1.05, hd: 1, ft: 1.08, wa: 0.92, cell: 0.0175, fin: 1 },
+  hero:    { sh: 1, ar: 1, lg: 1, ch: 1, ha: 1.05, hd: 1, ft: 1.08, wa: 0.92, cell: 0.0185, soft: 1 },
   grunt:   { sh: 1.02, ar: 1.08, lg: 1.04, ch: 1.03, ha: 1.2, hd: 1, ft: 1.15, wa: 1, cell: 0.029, hood: 1 },
   blade:   { sh: 0.9, ar: 0.84, lg: 0.94, ch: 0.9, ha: 0.95, hd: 0.97, ft: 1, wa: 0.82, cell: 0.027, tail: 1 },
   brute:   { sh: 1.42, ar: 1.75, lg: 1.38, ch: 1.5, ha: 2.0, hd: 0.88, ft: 1.5, wa: 1.45, cell: 0.036, horn: 1, pads: 1 },
@@ -19,6 +21,16 @@ const DIMS = {
 };
 export const JOINT = (k) => { const d = DIMS[k]; return { sx: 0.205 * d.sh, hx: 0.098 * (0.5 + 0.5 * d.lg) }; };
 
+// The hero: no joints and no muscles, just one body that thins and thickens as it flows out to the tips.
+function flowing() {
+  const P = [], c = (b, a, e, r0, r1 = r0, k = 0.09) => P.push({ b, a, e, r0, r1, k });
+  c(0, [-0.05, -0.01, 0], [0.05, -0.01, 0], 0.078, 0.078, 0.1); c(15, [-0.02, 0, 0.004], [-0.022, 0.15, 0.008], 0.086, 0.092, 0.1); c(15, [0.02, 0, 0.004], [0.022, 0.15, 0.008], 0.086, 0.092, 0.1); c(1, [-0.045, 0.06, 0], [0.045, 0.06, 0], 0.092, 0.092, 0.1); c(1, [-0.115, 0.2, -0.01], [0.115, 0.2, -0.01], 0.1, 0.1, 0.1); c(1, [0, 0.27, -0.006], [0, 0.41, 0.006], 0.05, 0.043, 0.07);
+  c(2, [0, 0.142, 0.004], [0, 0.175, -0.05], 0.1, 0.094, 0.06); c(2, [0, 0.045, 0.036], [0, 0.1, 0.03], 0.043, 0.072, 0.07); c(2, [0, 0.19, -0.07], [0, 0.2, -0.13], 0.074, 0.052, 0.08);
+  const A = [0.082, 0.062, 0.052, 0.045, 0.036, 0.043, 0.02], L = [0.08, 0.083, 0.073, 0.061, 0.045, 0.046, 0.024], T = [0.05, 0.05, 0.043, 0.033, 0.02, 0.006];
+  for (const s of [1, -1]) { c(1, [s * 0.06, 0.24, -0.008], [s * 0.18, 0.255, -0.01], 0.07, 0.072, 0.1); c(0, [s * 0.04, -0.03, 0.004], [s * 0.07, -0.07, 0.004], 0.076, 0.076, 0.1); }
+  for (const k in LINK) for (let i = 0; i < 6; i++) { const R = k < 9 ? A : L, n = k < 9 ? ARM : LEGL; c(LINK[k] + i, [0, 0, 0], [0, -n, 0], R[i], R[i + 1], i ? 0.008 : 0.08); }
+  for (const t of TAIL) for (let i = 0; i < 5; i++) c(t + i, [0, 0, 0], [0, -TL, 0], T[i], T[i + 1], i ? 0.008 : 0.05); return P;
+}
 function shapes(d) {
   const P = [], c = (b, a, e, r0, r1 = r0, k = 0.075) => P.push({ b, a, e, r0: r0 * 1.03, r1: r1 * 1.03, k: Math.max(k, 0.045) }), both = (f) => { f(1, 3, 9); f(-1, 6, 12); };
   const T = d.ch, W = d.wa;
@@ -46,7 +58,7 @@ function shapes(d) {
 }
 
 // Surface of the blended shapes, found on a grid and then pulled exactly onto the shape.
-function sculpt(prims, bind, cell) {
+function sculpt(prims, bind, cell, soft) {
   const p = V(), T = prims.map((s) => { const m = bind[s.b], a = V(...s.a).applyMatrix4(m), e = V(...s.e).applyMatrix4(m), d = e.clone().sub(a); return { ...s, ax: a.x, ay: a.y, az: a.z, dx: d.x, dy: d.y, dz: d.z, l2: d.lengthSq() + 1e-9, e }; }), n = T.length;
   const one = (s, x, y, z) => { const px = x - s.ax, py = y - s.ay, pz = z - s.az, t = clamp((px * s.dx + py * s.dy + pz * s.dz) / s.l2, 0, 1), qx = px - s.dx * t, qy = py - s.dy * t, qz = pz - s.dz * t; return Math.sqrt(qx * qx + qy * qy + qz * qz) - (s.r0 + (s.r1 - s.r0) * t); };
   const f = (x, y, z) => { let d = 9; for (let i = 0; i < n; i++) { const e = one(T[i], x, y, z), k = T[i].k, h = k - Math.abs(d - e); d = Math.min(d, e) - (h > 0 ? (h * h) / (4 * k) : 0); } return d; };
@@ -72,7 +84,7 @@ function sculpt(prims, bind, cell) {
     let x = pos[q * 3], y = pos[q * 3 + 1], z = pos[q * 3 + 2], gx, gy, gz; for (let r = 0; r < 3; r++) { const d = f(x, y, z); gx = f(x + h, y, z) - f(x - h, y, z); gy = f(x, y + h, z) - f(x, y - h, z); gz = f(x, y, z + h) - f(x, y, z - h); const l = Math.hypot(gx, gy, gz) || 1; gx /= l; gy /= l; gz /= l; if (r < 2) { x -= gx * d; y -= gy * d; z -= gz * d; } }
     pos[q * 3] = x; pos[q * 3 + 1] = y; pos[q * 3 + 2] = z; nor.set([gx, gy, gz], q * 3);
     const dist = new Array(NB).fill(9); for (const s of T) dist[s.b] = Math.min(dist[s.b], one(s, x, y, z)); let m = 0; for (let b = 1; b < NB; b++) if (dist[b] < dist[m]) m = b;
-    const w = dist.map((d, b) => [b, near[m][b] ? Math.exp(-(d - dist[m]) / 0.034) : 0]).sort((a, b) => b[1] - a[1]).slice(0, 4), t = w.reduce((s, e) => s + e[1], 0); w.forEach(([b, v], i) => { bi[q * 4 + i] = b; bw[q * 4 + i] = v / t; const g = b >= 3 && b <= 8 ? 0 : b >= 9 && b <= 14 ? 1 : b === 2 ? 2 : -1; if (g >= 0) grp[q * 4 + g] += v / t; });
+    const w = dist.map((d, b) => [b, (soft ? near2 : near)[m][b] ? Math.exp(-(d - dist[m]) / (soft ? 0.05 : 0.034)) : 0]).sort((a, b) => b[1] - a[1]).slice(0, 4), t = w.reduce((s, e) => s + e[1], 0); w.forEach(([b, v], i) => { bi[q * 4 + i] = b; bw[q * 4 + i] = v / t; const g = (b >= 3 && b <= 8) || (b > 15 && b < 28) ? 0 : (b >= 9 && b <= 14) || (b > 27 && b < 40) ? 1 : b === 2 || b > 39 ? 2 : -1; if (g >= 0) grp[q * 4 + g] += v / t; });
     const vv = V(x, y, z); grp[q * 4 + 3] = grp[q * 4] > grp[q * 4 + 1] ? along(vv, x > 0 ? 3 : 6) : along(vv, x > 0 ? 9 : 12);
   }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('bI', new THREE.BufferAttribute(bi, 4)); g.setAttribute('bW', new THREE.BufferAttribute(bw, 4)); g.setAttribute('aG', new THREE.BufferAttribute(grp, 4)); g.setIndex(idx); return g;
@@ -111,9 +123,9 @@ export class Bodies {
     this.inv = {};
     const mk = (k, o, uni) => new THREE.ShaderMaterial({ ...o, uniforms: { ...U, ...LU, uB: { value: this.tex }, uRow: uni, uHeadY: { value: 0 } }, vertexShader: VERT });
     for (const k in DIMS) {
-      const bind = bindOf(k); this.inv[k] = bind.map((m) => m.clone().invert()); const g = sculpt(shapes(DIMS[k]), bind, DIMS[k].cell), row = { value: 0 }, row2 = { value: 0 }, hy = new THREE.Vector3().setFromMatrixPosition(bind[2]).y;
+      const bind = bindOf(k); this.inv[k] = bind.map((m) => m.clone().invert()); const soft = !!DIMS[k].soft, g = sculpt(soft ? flowing() : shapes(DIMS[k]), bind, DIMS[k].cell, soft), row = { value: 0 }, row2 = { value: 0 }, hy = new THREE.Vector3().setFromMatrixPosition(bind[2]).y;
       this.sh ||= new THREE.Scene(); { const s = new THREE.Mesh(g, mk(k, { side: THREE.DoubleSide, fragmentShader: `${VARY}void main(){if(c3.a<.5)discard;gl_FragColor=vec4(1.);}` }, row)); s.frustumCulled = false; this.sh.add(s); (this.shp ||= {})[k] = s; }
-      const body = new THREE.Mesh(g, mk(k, { alphaToCoverage: true, fragmentShader: `${VARY}${LIGHT}${NOISE}uniform float uHeadY,uTime;
+      const body = new THREE.Mesh(g, mk(k, { alphaToCoverage: true, fragmentShader: `${soft ? '#define FLOW\n' : ''}${VARY}${LIGHT}${NOISE}uniform float uHeadY,uTime;
         float ln(float d,float w){float f=fwidth(d)+.0004;return 1.-smoothstep(w-f*.5,w+f,abs(d));}
         float st(float d){float f=fwidth(d)+.0004;return smoothstep(-f,f,d);}
         void main(){
@@ -122,8 +134,18 @@ export class Bodies {
           float dk=arm*smoothstep(.30,1.02,s)+leg*smoothstep(.34,1.0,s)+tor*(smoothstep(.02,.16,ax-.04-.10*smoothstep(.1,.5,p.y))*.75+smoothstep(.12,-.1,p.y)*.6+smoothstep(.02,-.1,p.z)*.35)+hd*smoothstep(.02,.12,.13-(p.y-uHeadY))*.6;dk=clamp(dk,0.,1.);
           float run=max(arm,leg);float wave=pow(.5+.5*sin(s*7.-uTime*6.+ax*3.),7.)*run*smoothstep(0.,.3,s);float vein=tor*exp(-abs(ax-.012-.05*sin(p.y*16.+uTime*2.))*60.)*st(p.z)*smoothstep(-.05,.1,p.y)*smoothstep(.52,.36,p.y);
           vec3 h=vec3(p.x,p.y-uHeadY,p.z);float ey=h.y-.128-ax*.42;float eye=hd*smoothstep(.006,-.004,length(vec2((ax-.046)/1.75,ey))-.0175)*st(h.z-.02);
+          
+          #ifdef FLOW
+          dk=clamp(arm*smoothstep(.12,.95,s)+leg*smoothstep(.1,.9,s)+tor*smoothstep(.2,-.12,p.y)*.35+hd*smoothstep(-.12,-.75,p.z)*1.1,0.,1.);wave=0.;vein=tor*exp(-pow(length(vec2(p.x,(p.y-.2)*.6))*13.,2.))*st(p.z)*.55;
+          eye=hd*st(h.z-.02)*smoothstep(.007,-.003,length(vec2((ax-.045)/1.9,h.y-.135-ax*.5))-.0165);
+          #endif
           vec3 alb=mix(c0.rgb,c1.rgb,dk);float nv=max(dot(N,E),0.);
           float sh=mix(1.,shade(vP+N*.07),.75);vec3 c=lit(alb,N,E,.86,.05)*(.35+.65*sh);{vec3 q=pts(vP,N);c+=(alb*.8+.05)*q/(1.+.25*max(q.r,max(q.g,q.b)));}
+          #ifdef FLOW
+          // liquid metal: the city slides over him, colours shift at the edges, light swims inside
+          {vec3 R=reflect(-E,N);float sw=ns(vR*vec3(7.,5.,7.)+vec3(0.,uTime*.9,0.));vec3 rf=env(R+(sw-.5)*.12);float fe=.22+.78*pow(1.-nv,3.);c=c*mix(.6,.5,dk)+rf*mix(vec3(.75,.95,1.1),vec3(1.),fe)*(.55+1.5*fe)+uHorC*.5*smoothstep(.1,.0,abs(R.y-.12))*nv;
+          vec3 ir=.5+.5*cos(6.283*(nv*.9+s*.22+sw*.25+vec3(.0,.28,.58)));c+=ir*pow(1.-nv,1.5)*.34;c+=c2.rgb*pow(smoothstep(.42,.72,sw),2.)*(.10+.16*dk);}
+          #endif
           float thin=pow(1.-nv,1.6);c+=c2.rgb*(.05+.30*thin)*mix(.6,1.,dk)*.55;           // light glowing through the edges, like gel
           vec3 H=normalize(uSunD+E);c+=vec3(.9,.95,1.)*pow(max(dot(N,H),0.),240.)*1.8;    // wet highlight
           float top=pow(max(dot(N,normalize(vec3(-.35,.9,.2)+E*.6)),0.),60.);c+=vec3(.55,.65,.8)*top*.5;
@@ -145,7 +167,7 @@ export class Bodies {
   begin() { for (const k in this.parts) { this.parts[k].list.length = 0; this.parts[k].ghosts.length = 0; } this.n = 0; }
   // mats: 16 bone matrices in world space. o: { a, b, glow, rim, flash, fade, add, lines, ghost }
   add(k, mats, o) {
-    if (this.n >= MAX) return; this.n++; const r = new Float32Array(ROW * 4), I = this.inv[k]; for (let i = 0; i < NB; i++) { const e = M.multiplyMatrices(mats[i], I[i]).elements, q = i * 12; r[q] = e[0]; r[q + 1] = e[4]; r[q + 2] = e[8]; r[q + 3] = e[12]; r[q + 4] = e[1]; r[q + 5] = e[5]; r[q + 6] = e[9]; r[q + 7] = e[13]; r[q + 8] = e[2]; r[q + 9] = e[6]; r[q + 10] = e[10]; r[q + 11] = e[14]; }
+    if (this.n >= MAX) return; this.n++; const r = new Float32Array(ROW * 4), I = this.inv[k]; for (let i = 0; i < (k === 'hero' ? NB : NJ); i++) { const e = M.multiplyMatrices(mats[i], I[i]).elements, q = i * 12; r[q] = e[0]; r[q + 1] = e[4]; r[q + 2] = e[8]; r[q + 3] = e[12]; r[q + 4] = e[1]; r[q + 5] = e[5]; r[q + 6] = e[9]; r[q + 7] = e[13]; r[q + 8] = e[2]; r[q + 9] = e[6]; r[q + 10] = e[10]; r[q + 11] = e[14]; }
     const q = NB * 12; r.set([o.a[0], o.a[1], o.a[2], o.lines ?? 1, o.b[0], o.b[1], o.b[2], o.add || 0, o.glow[0], o.glow[1], o.glow[2], o.flash || 0, o.rim[0], o.rim[1], o.rim[2], o.fade ?? 1], q); (o.ghost ? this.parts[k].ghosts : this.parts[k].list).push(r);
   }
   end() {

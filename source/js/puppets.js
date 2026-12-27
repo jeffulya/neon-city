@@ -1,6 +1,6 @@
 // Characters: skeleton, animation, and the smaller smooth parts such as weapons and drones.
 import { THREE, V, damp, clamp, smooth } from './util.js';
-import { Bodies, JOINT, LIGHT, LU, NB } from './body.js';
+import { Bodies, JOINT, LIGHT, LU, NB, NJ, LINK, TAIL, ARM, LEGL, TL } from './body.js';
 
 // ---------- smooth parts ----------
 function lathe(rings, sides = 20) { // rings: height, width, depth, x offset, z offset
@@ -28,7 +28,7 @@ export class Batch {
       fragmentShader: `precision highp float;varying vec4 vC,vO,vF;varying vec3 vN,vP;${LIGHT}
         void main(){vec3 N=normalize(vN),E=normalize(cameraPosition-vP);vec3 c=lit(vC.rgb,N,E,.65,.4)+(vC.rgb*1.5+.05)*pts(vP,N);float r=pow(1.-max(dot(N,E),0.),2.6);c+=vO.rgb*vO.a*r*.7;c=mix(c,vC.rgb*(2.2+1.6*max(dot(N,E),0.)),vC.a);c=mix(c,vec3(1.7),vF.x*.8);float a=min(vF.y,clamp((distance(vP,cameraPosition)-1.3)/2.6,0.,1.));if(a<.02)discard;gl_FragColor=vec4(c,a);}`,
     });
-    this.bodies = new Bodies(scene, (k) => { const s = Array.from({ length: NB }, () => new THREE.Matrix4()); skeleton(s, new THREE.Matrix4(), BIND, JOINT(k), 0, 0, 0); return s; }, this.U);
+    this.bodies = new Bodies(scene, (k) => { const s = Array.from({ length: NB }, () => new THREE.Matrix4()); skeleton(s, new THREE.Matrix4(), BIND, JOINT(k), 0, 0, 0); if (k === 'hero') rest(s); return s; }, this.U);
     for (const k in GEO) {
       const g = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal']) g.setAttribute(a, GEO[k].attributes[a]); g.setIndex(GEO[k].index);
       const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(STRIDE * CAP), STRIDE, 1); buf.setUsage(THREE.DynamicDrawUsage);
@@ -154,6 +154,9 @@ function skeleton(m, base, c, J, spin, flip, tw) {
     q1.setFromAxisAngle(X, c[h + 2]); node(L + 1, m[L], 0, -0.44, 0); q1.setFromAxisAngle(X, c[s > 0 ? 24 : 25]); node(L + 2, m[L + 1], 0, -0.44, 0);
   }
 }
+// Boneless limbs at rest: straight chains, used once when the body is sculpted.
+function rest(m) { const p = V(), d = V(), z = V(), y = V(), x = V(); const lay = (b, n, len) => { for (let i = 0; i < n; i++) { y.copy(d).negate(); z.set(0, 0, 1).addScaledVector(y, -y.z); if (z.lengthSq() < 0.01) z.set(0, 1, 0); z.normalize(); x.crossVectors(y, z); m[b + i].makeBasis(x, y, z).setPosition(p); p.addScaledVector(d, len); } };
+  for (const k in LINK) { p.setFromMatrixPosition(m[k]); d.set(0, -1, 0).transformDirection(m[k]); lay(LINK[k], 6, k < 9 ? ARM : LEGL); } TAIL.forEach((t, i) => { p.set(i ? -0.035 : 0.035, 0.2, -0.13).applyMatrix4(m[2]); d.set(i ? -0.16 : 0.16, 0.05, -1).normalize(); lay(t, 5, TL); }); }
 // How stiff each joint is. Hands, feet and head lag behind the body, which is what makes motion flow.
 const STIFF = KEYS.map((k) => (/^[LR][EKF]|RW|hy|hp/.test(k) ? 0.72 : /^[LR][AOT]/.test(k) ? 0.86 : /^[LR][HS]/.test(k) ? 0.9 : 1)), DAMP = KEYS.map((k) => (/^[LR][EKF]|RW/.test(k) ? 0.6 : /^[LR][AOT]|hy|hp/.test(k) ? 0.7 : 0.88));
 const mix = (o, a, b, t) => { for (let i = 0; i < NK; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
@@ -177,29 +180,30 @@ const JELLY = [0.06, 0.22, 0.42, 0.3, 0.68, 1.0, 0.3, 0.68, 1.0, 0.24, 0.55, 0.9
 // The limb that travels farthest in a move is the one that whips out. Returns its first bone.
 function limbOf(m) { const d = (a, n) => { let s = 0; for (let i = a; i < a + n; i++) s += Math.abs(m.b[i] - m.a[i]); return s; }; const L = [[3, d(8, 4)], [6, d(12, 4)], [9, d(16, 3) * 1.25], [12, d(19, 3) * 1.25]].sort((a, b) => b[1] - a[1]); return L[0][0]; }
 
+const FLOWP = [V(), V(), V(), V()], FT = V(), FU = V(), FV = V(), FW = V();
 export class Puppet {
   constructor(look) {
-    this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
+    this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.soft = this.type === 'hero'; if (this.soft) { this.links = {}; for (const k in LINK) this.links[k] = Array.from({ length: 7 }, () => ({ p: V(), v: V(), q: V() })); this.tails = TAIL.map(() => Array.from({ length: 6 }, () => ({ p: V(), o: V() }))); this.fresh = true; this.want = pose({}); } this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
     this.quat = new THREE.Quaternion(); this.spin = 0; this.flip = 0; this.tw = 0; this.flash = 0; this.fade = 1; this.k = 18; this.side = 1; this.m = Array.from({ length: NB }, () => new THREE.Matrix4());
     this.hand = V(); this.handL = V(); this.chest = V(); this.head = V(); this.kneeL = V(); this.kneeR = V(); this.footL = V(); this.footR = V(); this.neck = V(); this.stA = V(0, 1, 0); this.st = 0; this.stV = 0; this.lash = 0; this.lashD = V(0, 0, 1); this.jd = 0; this.jp = new Float32Array(NB * 3); this.jv = new Float32Array(NB * 3); this.lastP = V(); this.vb = V(); this.scale = look.scale || 1.3; this.trick = null;
   }
   // Running: the stride lengthens and the body leans in as you speed up.
   run(speed, dt, climb = false) {
-    this.phase += dt * clamp(5.5 + speed * 0.36, 5.5, 17.5); const f = this.phase, s = Math.sin(f), c = Math.cos(f), a = clamp(speed / 22, 0.3, 1.2), t = this.tmp, fast = clamp((speed - 26) / 18, 0, 1); t.fill(0);
+    this.phase += dt * (this.soft ? clamp(4.5 + speed * 0.55, 5, 16) : clamp(5.5 + speed * 0.5, 5.5, 17.5)); const f = this.phase, s = Math.sin(f), c = Math.cos(f), a = clamp(speed / 14.5, 0.3, 1.2), t = this.tmp, fast = clamp((speed - 17) / 14, 0, 1); t.fill(0);
     const leg = (p) => { const S = Math.sin(p), C = Math.cos(p); return [0.38 * a + S * (0.95 + 0.2 * fast) * a + 0.1 * Math.sin(2 * p) * a, 0.28 + (0.95 - 0.95 * Math.sin(p + 0.9)) * 0.98 * a * (C > 0 ? 0.72 : 1), 0.25 - 0.5 * S + 0.35 * Math.max(0, -S)]; }, L = leg(f), R = leg(f + Math.PI);
     t[IX.LH] = L[0]; t[IX.LK] = L[1]; t[IX.LF] = L[2]; t[IX.RH] = R[0]; t[IX.RK] = R[1]; t[IX.RF] = R[2];
     t[IX.rp] = (climb ? 0.12 : 0.14 + 0.24 * fast + 0.1 * a); t[IX.sp] = 0.14 * a + 0.05 * Math.sin(2 * f + 0.6); t[IX.st] = -s * 0.34 * a; t[IX.ry] = s * 0.13 * a; t[IX.rr] = c * 0.05 * a; t[IX.sr] = -c * 0.06 * a; t[IX.hp] = -0.2 * a - 0.18 * fast; t[IX.hy] = 0;
-    const arm = (S) => [0.12 - S * 1.05 * a, 0.2 + 0.05 * S, -0.12 - 0.14 * S, 1.45 - 0.42 * S], la = arm(s), ra = arm(-s); t.set(la, IX.LA); t.set(ra, IX.RA); t[IX.RW] = 0.45; t[IX.y] = -0.05 + 0.055 * a * Math.cos(2 * f + 0.5); this.ref = t; this.k = 34;
+    const arm = (S) => [0.12 - S * 1.05 * a, 0.2 + 0.05 * S, -0.12 - 0.14 * S, 1.45 - 0.42 * S], la = arm(s), ra = arm(-s); t.set(la, IX.LA); t.set(ra, IX.RA); t[IX.RW] = 0.45; t[IX.y] = -0.05 + 0.055 * a * Math.cos(2 * f + 0.5); if (this.soft) { t[IX.rr] = c * 0.11 * a; t[IX.sr] = -c * 0.16 * a; t[IX.ry] = s * 0.24 * a; t[IX.st] = -Math.sin(f - 0.5) * 0.5 * a; t[IX.LE] -= 0.35; t[IX.RE] -= 0.35; t[IX.LO] += 0.18 + 0.12 * c; t[IX.RO] += 0.18 - 0.12 * c; t[IX.LK] *= 1.12; t[IX.RK] *= 1.12; } this.ref = t; this.k = this.soft ? 30 : 34;
   }
   set(p, k = 16) { this.ref = p; this.k = k; }
   mirrored(p, on) { if (!on) return p; const o = this.tm2; for (let i = 0; i < NK; i++) o[i] = p[SWAP[i]] * NEG[i]; return o; }
   // Play an attack at progress u (0..1): a slow coil, then everything releases at once and overshoots, like a whip.
   attack(m, u) {
-    const t = this.tmp, A = m.a, B = m.b; if (u < 0.3) { const w = smooth(u / 0.3); for (let i = 0; i < NK; i++) t[i] = A[i] - (B[i] - A[i]) * 0.22 * w; this.k = 34; }
-    else if (u < 0.4) { const w = ((u - 0.3) / 0.1) ** 2; for (let i = 0; i < NK; i++) t[i] = A[i] + (B[i] - A[i]) * (w * 1.25); this.k = 80; }
-    else { const f = 0.25 * Math.exp(-(u - 0.4) * 9) * Math.cos((u - 0.4) * 26) - smooth((u - 0.62) / 0.38) * 0.5; for (let i = 0; i < NK; i++) t[i] = B[i] + (B[i] - A[i]) * f; this.k = 46; }
+    const t = this.tmp, A = m.a, B = m.b, r0 = this.soft ? 0.19 : 0.3, r1 = this.soft ? 0.27 : 0.4; if (u < r0) { const w = smooth(u / r0); for (let i = 0; i < NK; i++) t[i] = A[i] - (B[i] - A[i]) * 0.22 * w; this.k = this.soft ? 44 : 34; }
+    else if (u < r1) { const w = ((u - r0) / (r1 - r0)) ** 2; for (let i = 0; i < NK; i++) t[i] = A[i] + (B[i] - A[i]) * (0.3 + w); this.k = 84; }
+    else { const q = u - r1, f = 0.25 * Math.exp(-q * 9) * Math.cos(q * 26) - smooth((u - 0.62) / 0.38) * 0.5; for (let i = 0; i < NK; i++) t[i] = B[i] + (B[i] - A[i]) * f; this.k = u < 0.5 && this.soft ? 72 : 46; }
     this.ref = t; const e = u < 0.3 ? -0.05 * smooth(u / 0.3) : u < 0.55 ? -0.05 + 0.95 * (1 - (1 - (u - 0.3) / 0.25) ** 2.4) : 0.9 + 0.1 * smooth((u - 0.55) / 0.35); this.spin = -m.spin * Math.PI * 2 * e; this.flip = m.flip * Math.PI * 2 * e; this.tw = (m.tw || 0) * Math.PI * 2 * e;
-    const q = u < 0.32 ? -0.16 * smooth(u / 0.3) : Math.exp(-(u - 0.36) * 11) * Math.cos((u - 0.38) * 17); this.lash = q; this.limb = m.limb ??= limbOf(m);
+    const l0 = this.soft ? 0.25 : 0.32, q = u < l0 ? -0.16 * smooth(u / l0) : Math.exp(-Math.max(0, u - 0.36) * 11) * Math.cos((u - 0.38) * 17) * (this.soft ? 1.25 : 1); this.lash = q; this.limb = m.limb ??= limbOf(m);
   }
   // A shove that ripples through the body. axis = direction, amt > 0 stretches, < 0 squashes.
   poke(axis, amt) { this.stA.copy(axis).normalize(); this.stV += amt * 24; }
@@ -234,27 +238,51 @@ export class Puppet {
   }
   // Every joint is a spring chasing the pose, so it swings through and settles instead of stopping dead.
   step(dt) {
-    const c = this.cur, v = this.vel, r = this.ref, w0 = clamp(this.k * 1.05 + 4, 6, 62), n = dt > 0.009 ? 2 : 1, h = dt / n;
+    let r = this.ref; if (this.soft) { const g = this.want, e = 1 - Math.exp(-dt * (this.k > 60 ? 70 : 9 + this.k * 0.75)); for (let i = 0; i < NK; i++) g[i] += (r[i] - g[i]) * e; r = g; }
+    const c = this.cur, v = this.vel, w0 = clamp(this.k * 1.05 + 4, 6, this.soft ? 96 : 62), n = dt > 0.009 ? 2 : 1, h = dt / n;
     for (let s = 0; s < n; s++) for (let i = 0; i < NK; i++) { const w = w0 * STIFF[i]; v[i] = (v[i] + (r[i] - c[i]) * w * w * h) / (1 + 2 * DAMP[i] * w * h + w * w * h * h); c[i] += v[i] * h; } this.flash = damp(this.flash, 0, 24, dt); this.jd += dt;
   }
   solve(pos) {
-    const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw); this.stance(S); this.jelly(pos, S); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
+    const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw); this.stance(S); const fdt = Math.min(this.jd, 0.04); this.jelly(pos, S); if (this.soft) this.flow(pos, S, fdt); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
   // Liquid motion. Hands, feet and head are springs that trail behind and catch up late; the body stretches along its
   // path and squashes when it stops; the striking limb shoots out and recoils.
   jelly(pos, S) {
     const m = this.m, dt = Math.min(this.jd, 0.04), P = this.jp, W = this.jv; this.jd = 0; const big = S > 6 ? 0.25 : 1;
     if (dt > 0) {
       vy.copy(this.vb); vb2.subVectors(pos, this.lastP); if (vb2.length() > 9) { vb2.set(0, 0, 0); P.fill(0); W.fill(0); } vb2.multiplyScalar(1 / dt); this.vb.lerp(vb2, 0.5); this.lastP.copy(pos); vx.subVectors(this.vb, vy).multiplyScalar(1 / dt); const al = vx.length(); if (al > 700) vx.multiplyScalar(700 / al);
-      const n = dt > 0.012 ? 3 : 2, h = dt / n; for (let i = 0; i < NB; i++) { const g = JELLY[i] * (i > 8 && i < 15 && this.gw > 0.3 ? 1 - 0.9 * this.gw : 1), w = 25 - 6 * g, e = m[i].elements, k = i * 3; const ox = (e[12] - pos.x) - (this.jr?.[k] ?? e[12] - pos.x), oy = (e[13] - pos.y) - (this.jr?.[k + 1] ?? e[13] - pos.y), oz = (e[14] - pos.z) - (this.jr?.[k + 2] ?? e[14] - pos.z); P[k] -= ox * 0.62 * g; P[k + 1] -= oy * 0.62 * g; P[k + 2] -= oz * 0.62 * g;
+      const n = dt > 0.012 ? 3 : 2, h = dt / n; for (let i = 0; i < NJ; i++) { const g = JELLY[i] * (i > 8 && i < 15 && this.gw > 0.3 ? 1 - 0.9 * this.gw : 1), w = 25 - 6 * g, e = m[i].elements, k = i * 3; const ox = (e[12] - pos.x) - (this.jr?.[k] ?? e[12] - pos.x), oy = (e[13] - pos.y) - (this.jr?.[k + 1] ?? e[13] - pos.y), oz = (e[14] - pos.z) - (this.jr?.[k + 2] ?? e[14] - pos.z); P[k] -= ox * 0.62 * g; P[k + 1] -= oy * 0.62 * g; P[k + 2] -= oz * 0.62 * g;
         for (let s = 0; s < n; s++) for (let q = 0; q < 3; q++) { const A = q === 0 ? vx.x : q === 1 ? vx.y : vx.z; W[k + q] = (W[k + q] + (-P[k + q] * w * w - A * 0.055 * g) * h) / (1 + 0.62 * w * h); P[k + q] += W[k + q] * h; }
         const l = Math.hypot(P[k], P[k + 1], P[k + 2]), mx = 0.3 * S * g * big; if (l > mx) { const f = mx / l; P[k] *= f; P[k + 1] *= f; P[k + 2] *= f; W[k] *= 0.8; W[k + 1] *= 0.8; W[k + 2] *= 0.8; } }
-      const R = this.jr ||= new Float32Array(NB * 3); for (let i = 0; i < NB; i++) { const e = m[i].elements; R[i * 3] = e[12] - pos.x; R[i * 3 + 1] = e[13] - pos.y; R[i * 3 + 2] = e[14] - pos.z; }
+      const R = this.jr ||= new Float32Array(NB * 3); for (let i = 0; i < NJ; i++) { const e = m[i].elements; R[i * 3] = e[12] - pos.x; R[i * 3 + 1] = e[13] - pos.y; R[i * 3 + 2] = e[14] - pos.z; }
       const sp = this.vb.length(), goal = clamp((sp - 22) / 330, 0, 0.17) * big; if (sp > 24 && Math.abs(this.st) < 0.1) this.stA.lerp(vb2.copy(this.vb).multiplyScalar(1 / sp), 0.3).normalize(); for (let s = 0; s < n; s++) { this.stV += ((goal - this.st) * 620 - this.stV * 13) * h; this.st += this.stV * h; } this.st = clamp(this.st, -0.34, 0.5); this.lash *= Math.exp(-dt * 7);
     }
-    const drag = clamp(this.vb.length() / 60, 0, 1) * 0.05 * S * big; vb2.copy(this.vb); if (vb2.lengthSq() > 1) vb2.normalize(); for (let i = 0; i < NB; i++) { const e = m[i].elements, k = i * 3, g = JELLY[i] * (i > 8 && i < 15 && this.gw > 0.3 ? 0.1 : 1); e[12] += P[k] * big - vb2.x * drag * g; e[13] += P[k + 1] * big - vb2.y * drag * g; e[14] += P[k + 2] * big - vb2.z * drag * g; }
+    const drag = clamp(this.vb.length() / 60, 0, 1) * 0.05 * S * big; vb2.copy(this.vb); if (vb2.lengthSq() > 1) vb2.normalize(); for (let i = 0; i < NJ; i++) { const e = m[i].elements, k = i * 3, g = (this.soft && i > 2 && i < 15 ? 0.35 : 1) * JELLY[i] * (i > 8 && i < 15 && this.gw > 0.3 ? 0.1 : 1); e[12] += P[k] * big - vb2.x * drag * g; e[13] += P[k + 1] * big - vb2.y * drag * g; e[14] += P[k + 2] * big - vb2.z * drag * g; }
     if (Math.abs(this.lash) > 0.01 && this.limb && !(this.limb > 8 && this.ft && this.ft[this.limb].w > 0.5)) { const L = this.limb, D = this.lashD, r = this.lash * 0.62 * S; [0.12, 0.5, 1].forEach((f, i) => { const e = m[L + i].elements; e[12] += D.x * r * f; e[13] += D.y * r * f; e[14] += D.z * r * f; }); }
-    if (Math.abs(this.st) > 0.004) { const a = this.stA, k = 1 + this.st, c = 1 / Math.sqrt(k), f = k - c; hold.set(c + f * a.x * a.x, f * a.x * a.y, f * a.x * a.z, 0, f * a.y * a.x, c + f * a.y * a.y, f * a.y * a.z, 0, f * a.z * a.x, f * a.z * a.y, c + f * a.z * a.z, 0, 0, 0, 0, 1); for (let i = 0; i < NB; i++) { const e = m[i].elements; e[12] -= pos.x; e[13] -= pos.y; e[14] -= pos.z; m[i].premultiply(hold); e[12] += pos.x; e[13] += pos.y; e[14] += pos.z; } }
+    if (Math.abs(this.st) > 0.004) { const a = this.stA, k = 1 + this.st, c = 1 / Math.sqrt(k), f = k - c; hold.set(c + f * a.x * a.x, f * a.x * a.y, f * a.x * a.z, 0, f * a.y * a.x, c + f * a.y * a.y, f * a.y * a.z, 0, f * a.z * a.x, f * a.z * a.y, c + f * a.z * a.z, 0, 0, 0, 0, 1); for (let i = 0; i < NJ; i++) { const e = m[i].elements; e[12] -= pos.x; e[13] -= pos.y; e[14] -= pos.z; m[i].premultiply(hold); e[12] += pos.x; e[13] += pos.y; e[14] += pos.z; } }
   }
+  // The boneless part. Each limb is a smooth curve through shoulder, elbow and hand (or hip, knee and foot). Six links
+  // chase that curve, each a little later than the one before, so motion rolls from the body out to the tips.
+  flow(pos, S, dt) {
+    const m = this.m, new_ = this.fresh; this.fresh = false; const P4 = FLOWP;
+    for (const key in LINK) {
+      const L = +key, arm = L < 9, N = this.links[key], b0 = LINK[key], len = (arm ? ARM : LEGL) * S, plant = arm ? 0 : (this.gw || 0) * (this.ft?.[L]?.w ?? 0); P4[0].setFromMatrixPosition(m[L]); P4[1].setFromMatrixPosition(m[L + 1]); P4[2].setFromMatrixPosition(m[L + 2]); arm ? P4[3].set(0, -0.1, 0.012).applyMatrix4(m[L + 2]) : P4[3].set(0, -0.045, 0.165).applyMatrix4(m[L + 2]);
+      const l1 = P4[0].distanceTo(P4[1]), l2 = P4[1].distanceTo(P4[2]), l3 = P4[2].distanceTo(P4[3]), T = l1 + l2 + l3, at = (s, o) => { const d = clamp(s, 0, 1) * T; return d < l1 ? o.lerpVectors(P4[0], P4[1], d / l1) : d < l1 + l2 ? o.lerpVectors(P4[1], P4[2], (d - l1) / l2) : o.lerpVectors(P4[2], P4[3], (d - l1 - l2) / l3); };
+      for (let i = 0; i < 7; i++) { const n = N[i], s = i / 6, w = 0.1 * Math.min(1, 3.4 * Math.min(s, 1 - s)); n.q.set(0, 0, 0); for (let k = -2; k <= 2; k++) n.q.addScaledVector(at(s + k * w, FT), 0.2); n.q.sub(pos); if (new_ || n.p.distanceToSquared(n.q) > 9 * S * S) { n.p.copy(n.q); n.v.set(0, 0, 0); } }
+      if (dt > 0) { const h = dt / 2, base = clamp(this.k * 1.5, 30, 150); for (let i = 1; i < 7; i++) { const n = N[i], u = i / 6, w = (base * (1 - 0.5 * u)) * (1 - plant * u) + 95 * plant * u; for (let s = 0; s < 2; s++) { FT.subVectors(n.q, n.p).multiplyScalar(w * w * h).add(n.v).multiplyScalar(1 / (1 + 1.5 * w * h + w * w * h * h)); n.v.copy(FT); n.p.addScaledVector(n.v, h); } FT.subVectors(n.p, n.q); const mx = 0.36 * S * u, d = FT.length(); if (d > mx) n.p.copy(n.q).addScaledVector(FT, mx / d); } }
+      N[0].p.copy(N[0].q); vz.set(m[L].elements[8], m[L].elements[9], m[L].elements[10]).normalize();
+      for (let i = 1; i < 7; i++) { FT.subVectors(N[i].p, N[i - 1].p); const d = FT.length() || 1e-4, c2 = clamp(d, len * 0.62, len * 1.3); if (Math.abs(c2 - d) > 1e-5 && plant < 0.5) N[i].p.copy(N[i - 1].p).addScaledVector(FT, c2 / d); }
+      for (let i = 0; i < 6; i++) { vy.subVectors(N[i].p, N[i + 1].p); const d = vy.length() || 1e-4; vy.multiplyScalar(1 / d); vz.addScaledVector(vy, -vz.dot(vy)); if (vz.lengthSq() < 1e-4) vz.set(vy.y, -vy.x, 0.01); vz.normalize(); vx.crossVectors(vy, vz); const st = d / len, th = S / Math.sqrt(clamp(st, 0.6, 1.5)); m[b0 + i].makeBasis(FT.copy(vx).multiplyScalar(th), FU.copy(vy).multiplyScalar(d / len * S), FV.copy(vz).multiplyScalar(th)).setPosition(FW.copy(N[i].p).add(pos)); }
+      m[L + 2].setPosition(FW.copy(N[5].p).add(pos));
+    }
+    // tendrils: they swim behind the head
+    this.sw = (this.sw || 0) + dt; TAIL.forEach((t, j) => { const N = this.tails[j], s = j ? -1 : 1, len = TL * S * 1.12; FW.set(s * 0.035, 0.2, -0.13).applyMatrix4(m[2]); if (new_ || N[0].p.distanceTo(FW) > 9) N.forEach((n, i) => { n.p.copy(FW).y -= i * len; n.o.copy(n.p); }); N[0].p.copy(FW); FU.set(s * 0.3, 0.05, -1).transformDirection(m[2]); FV.set(1, 0, 0).transformDirection(m[2]);
+      if (dt > 0) for (let i = 1; i < 6; i++) { const n = N[i]; FT.subVectors(n.p, n.o).multiplyScalar(0.9); n.o.copy(n.p); const w = Math.sin(this.sw * 7 - i * 1.05 + j * 2.1); n.p.add(FT).addScaledVector(FU, dt * (i === 1 ? 1.5 : 0.22 / i)).addScaledVector(FV, w * dt * 0.16 * i); n.p.y -= dt * dt * 20 + Math.cos(this.sw * 5.3 - i + j) * dt * 0.05 * i; }
+      for (let k = 0; k < 4; k++) for (let i = 1; i < 6; i++) { FT.subVectors(N[i].p, N[i - 1].p); const d = FT.length() || 1e-4; N[i].p.copy(N[i - 1].p).addScaledVector(FT, len / d); if (i > 1) { FT.subVectors(N[i].p, N[i - 2].p); const e = FT.length(); if (e < len * 1.55) N[i].p.addScaledVector(FT, ((len * 1.55 - e) / (e || 1)) * 0.5); } }
+      vz.set(0, 1, 0).transformDirection(m[2]); for (let i = 0; i < 5; i++) { vy.subVectors(N[i].p, N[i + 1].p); const d = vy.length() || 1e-4; vy.multiplyScalar(1 / d); vz.addScaledVector(vy, -vz.dot(vy)); if (vz.lengthSq() < 1e-4) vz.set(vy.y, -vy.x, 0.01); vz.normalize(); vx.crossVectors(vy, vz); m[t + i].makeBasis(FT.copy(vx).multiplyScalar(S), FU.copy(vy).multiplyScalar(d / TL), FV.copy(vz).multiplyScalar(S)).setPosition(N[i].p); }
+    });
+  }
+  // Standing still is never still: a slow sway that travels up from the hips to the hands.
+  sway(dt) { this.clock += dt * 1.9; const c = this.clock, t = this.tmp; t.set(POSES.idle); t[IX.y] += Math.sin(c * 2) * 0.022; t[IX.hy] += Math.sin(c * 0.7) * 0.12; t[IX.sr] = Math.sin(c) * 0.09; t[IX.rr] = -Math.sin(c) * 0.045; t[IX.st] += Math.sin(c - 0.6) * 0.1; t[IX.sp] += Math.sin(c * 2 - 0.8) * 0.05; for (const [k, o] of [['L', 0], ['R', 1.4]]) { t[IX[k + 'A']] += Math.sin(c - 1.1 - o) * 0.16; t[IX[k + 'O']] += Math.sin(c * 0.9 - 1.5 - o) * 0.12; t[IX[k + 'E']] += Math.sin(c - 2 - o) * 0.28; } this.ref = t; this.k = 9; }
   snapshot(pos) { this.solve(pos); return this.m.map((m) => m.clone()); }
 
   draw(B, pos, fadeOverride) {
