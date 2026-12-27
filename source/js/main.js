@@ -1,0 +1,113 @@
+// Game loop and the flow between menus, stages and rewards.
+import { THREE, V, G, clamp, rand } from './util.js';
+import { City } from './city.js';
+import { Batch, POSES } from './puppets.js';
+import { FX, C } from './fx.js';
+import { Input } from './input.js';
+import { Sound } from './audio.js';
+import { Player } from './player.js';
+import { Cam } from './camera.js';
+import { updateOrbs, Enemy } from './enemies.js';
+import { Stage, PLAN, endlessPlan } from './stages.js';
+import { UI, time } from './ui.js';
+import { Post } from './post.js';
+import { DIFF, offer, take, WEAPONS } from './upgrades.js';
+
+const root = document.getElementById('g'), canvas = document.getElementById('c');
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nc.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem('nc.' + k) : localStorage.setItem('nc.' + k, JSON.stringify(v)); } catch { /* private mode: play without saving */ } } };
+G.opt = { diff: 'flow', look: 'auto', gfx: 'auto', far: 0, shake: 1, inv: false, nums: true, sens: 0.5, mus: 0.6, sfx: 0.8, ...store.get('opt', {}) };
+if (!DIFF[G.opt.diff]) G.opt.diff = 'flow';
+G.diff = DIFF[G.opt.diff]; G.big = []; G.stats = { kills: 0, dmg: 0, hurt: 0, style: 0, dodges: 0 };
+
+const mobile = matchMedia('(pointer:coarse)').matches;
+const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); const post = new Post(gl); G.setGrade = (T) => { post.fin.uniforms.ex.value = T.ex; post.fin.uniforms.bl.value = T.light > 0.5 ? 0.35 : 0.75; };
+const scene = new THREE.Scene(), batch = new Batch(scene), fx = G.fx = new FX(scene), cam = G.cam = new Cam(), inp = G.inp = new Input(root), snd = G.snd = new Sound(), ui = G.ui = new UI();
+document.body.dataset.dev = inp.dev;
+
+// ---------- size and sharpness ----------
+let scale = 1, ceil = 1;
+function fit() {
+  const w = innerWidth, h = innerHeight; const rot = inp.rot = mobile && h > w * 1.05; G.W = rot ? h : w; G.H = rot ? w : h; root.classList.toggle('rot', rot);
+  root.style.width = G.W + 'px'; root.style.height = G.H + 'px'; root.style.transform = rot ? `translateX(${w}px) rotate(90deg)` : ''; G.portrait = G.H > G.W; cam.c.aspect = G.W / G.H; quality(); inp.layout();
+}
+function quality() { const q = G.opt.gfx, top = Math.min(devicePixelRatio || 1, q === 'high' ? 3 : 2), k = q === 'low' ? Math.min(1, 1.15 / top) : q === 'high' ? 1 : scale; G.low = q === 'low' || (q === 'auto' && scale < 0.7); const r = Math.max(Math.min(1, top), top * k); gl.setPixelRatio(top); gl.setSize(G.W, G.H, false); post.size(G.W * r, G.H * r, q === 'low' ? 2 : 4); }
+// Drop resolution when frames run late, and win it back when there is room.
+let fT = 0, fN = 0, good = 0;
+function adapt(ms) { if (G.opt.gfx !== 'auto' || ms > 200) return; fT += ms; if (++fN < 45) return; const m = fT / fN; fT = fN = 0; G.ms = m; if (m > 18.6 && scale > 0.55) { if (good > 0) ceil = Math.max(0.55, scale * 0.97); scale = Math.max(0.55, scale * (m > 26 ? 0.8 : 0.9)); good = 0; quality(); } else if (m < 17.4 && scale < ceil && ++good > 5) { good = 1; scale = Math.min(ceil, scale * 1.07); quality(); } }
+addEventListener('resize', fit); G.saveOpt = () => { store.set('opt', G.opt); snd.vol.music = G.opt.mus; snd.vol.sfx = G.opt.sfx; snd.levels(); inp.sens = 0.35 + G.opt.sens * 1.3; inp.invert = G.opt.inv; G.far = G.opt.far; quality(); };
+
+// ---------- helpers other files call ----------
+G.slowmo = (k, t, p) => { G.slow = k; G.slowT = t; G.pslow = p ?? Math.max(k, k < 0.25 && !G.stage?.done ? 0.68 : k); };
+G.score = (n) => { if (G.run) G.run.score += Math.round(n * (1 + (G.player?.style || 0) * 0.35) * G.diff.score); };
+G.pause = () => { if (G.state !== 'play' || G.player.dead) return; G.state = 'pause'; inp.live = false; inp.flush(); inp.clearTouch(); document.exitPointerLock?.(); ui.pause({ res: resume, quit: () => { menu(); } }); };
+function resume() { ui.play(true); G.state = 'play'; inp.flush(); inp.live = true; last = performance.now(); }
+
+const freshRun = (mode) => ({ v: 1, mode, diff: G.opt.diff, stage: 0, hp: 100, drive: 0, levels: {}, weapons: ['fists'], weapon: 'fists', score: 0, time: 0, kills: 0 });
+function theme(p) { return G.opt.look === 'auto' ? p.theme || 'neon' : G.opt.look; }
+function build(p, seed) { G.city?.dispose(); G.city = new City(seed ?? (Math.random() * 1e9) | 0, { n: p.n, theme: theme(p), arena: p.arena }); scene.add(G.city.group); const T = G.city.theme, U = batch.U; U.uSunC.value.set(T.sunC); U.uSkyC.value.set(T.skyC); U.uGndC.value.set(T.gndC); U.uHorC.value.set(T.hor); if (G.setGrade) G.setGrade(T); }
+
+let saveAt = null;
+function begin(run) { G.run = run; G.diff = DIFF[run.diff]; G.player = new Player(run); G.player.run = run; cityWave = -1; load(); }
+let cityWave = -1;
+function load() {
+  const R = G.run, endless = R.mode === 'endless', plan = R.mode === 'free' ? { kind: 'free', name: 'Practice', n: 9, theme: ['neon', 'acid', 'royal'][(Math.random() * 3) | 0] } : endless ? endlessPlan(R.stage) : PLAN[R.stage]; G.act = endless ? ((R.stage / 5) | 0) % 4 : (R.stage / 4) | 0; G.enemies.length = G.orbs.length = G.pickups.length = G.big.length = 0; fx.reset(); G.time = 0; G.nextAtk = 0;
+  const P = G.player; P.refresh(); const fresh = !endless || cityWave !== Math.floor(R.stage / 5) || plan.arena || G.city.arena; if (fresh) { build(plan); cityWave = Math.floor(R.stage / 5); const n = G.city.n, i = Math.floor(n / 2) + (plan.arena ? 1 : 0), j = 1; P.spawn(V(G.city.cx(i), 34, G.city.cx(plan.arena ? 2 : j) - 6), V(0, 0, 1)); P.vel.set(0, 6, 27); P.wait = 0.25; cam.snap(P.pos, 0); } else { const s = P.style; const p = P.pos.clone(), v = P.vel.clone(), f = P.face.clone(); P.spawn(p, f); P.vel.copy(v); P.vel.y = Math.max(12, v.y); P.style = s * 0.5; }
+  G.stats = { kills: 0, dmg: 0, hurt: 0, style: 0, dodges: 0 }; G.stage = new Stage(plan, R.stage); G.slow = 1; G.slowT = 0; G.pslow = 1; G.stop = 0; G.shake = 0; ui.gh = R.hp; endT = -1; resume(); G.stage.start(); ui.intro(G.stage); ui.flash(0.8, 500); snd.mode = plan.kind === 'boss' ? 'boss' : plan.kind === 'clear' || plan.kind === 'free' ? 'fight' : 'chase'; snd.heat = plan.kind === 'free' ? 0.15 : 0.3; tutStart();
+  if (R.mode !== 'free') { saveAt = JSON.stringify(R); if (R.mode === 'run') store.set('run', JSON.parse(saveAt)); }
+}
+
+// ---------- end of a stage ----------
+let endT = -1, endFn = null;
+G.cleared = (wait) => { endT = wait; endFn = reward; const ok = G.stage.t < (G.stage.p.par || 0); G.bonus = ok; if (ok) setTimeout(() => ui.pop('Speed bonus', 'gold'), 500); };
+G.over = () => { endT = 1.9; endFn = lose; snd.play('lose'); };
+function halt() { G.state = 'menu'; inp.live = false; inp.flush(); inp.clearTouch(); document.exitPointerLock?.(); }
+function reward() {
+  halt(); const R = G.run, S = G.player.st, st = G.stage, boss = st.p.kind === 'boss'; R.time += st.t; R.kills += G.stats.kills; const rank = clamp(Math.round(G.stats.style - (G.stats.hurt > 60 ? 1 : 0)), 0, 6); G.score(500 + (G.bonus ? 500 : 0) + rank * 150 + (boss ? 1500 : 0)); R.hp = Math.min(S.maxHp, R.hp + S.maxHp * (boss ? 0.6 : 0.25) + (G.bonus ? 15 : 0));
+  if (R.mode === 'run' && R.stage === PLAN.length - 1) { best(); store.set('run', null); snd.mode = 'menu'; ui.end({ title: 'The city is yours', text: 'You beat all twelve stages and all three bosses.', stats: [['points', R.score.toLocaleString()], ['time', time(R.time)], ['knockouts', R.kills], ['difficulty', DIFF[R.diff].name]], again: 'Keep going in endless', onAgain: () => { R.mode = 'endless'; R.stage = 12; R.hp = S.maxHp; cityWave = -1; load(); }, menu }); return; }
+  let left = boss ? 2 : 1; const word = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'][rank]; const ask = (first) => ui.cards({ title: first ? (boss ? `${st.p.boss === 'rival' ? 'Vanta' : st.p.boss === 'serpent' ? 'The Leviathan' : 'The Colossus'} is down` : 'Stage clear') : 'Pick one more', sub: left > 1 ? 'Boss reward: pick two upgrades' : G.bonus && !boss ? 'Speed bonus: one extra choice and more health' : '', stats: first ? [['time', time(st.t)], ['knockouts', G.stats.kills], ['best style', word], ['longest combo', G.player.maxCombo]] : null, cards: offer(R, G.bonus ? 4 : 3, R.stage === 0 ? 0 : R.weapons.length === 1 ? 0.75 : 0.22), pick: (c) => { take(R, c); G.player.refresh(); if (--left > 0) ask(false); else { R.stage++; load(); } } }); ask(true);
+}
+function bonusPick() { halt(); snd.play('pick'); ui.cards({ title: 'Elite reward', sub: 'Pick one and get back in there', cards: offer(G.run, 2, 0.35), pick: (c) => { take(G.run, c); G.player.refresh(); G.player.inv = 1.2; resume(); } }); }
+function best() { const R = G.run, b = store.get('best', {}); if (R.mode !== 'free') { if (R.score > (b.score || 0)) b.score = R.score; if (R.mode === 'endless') b.wave = Math.max(b.wave || 0, R.stage + 1); store.set('best', b); } return b; }
+function lose() { halt(); const R = G.run; if (R.mode === 'run') store.set('run', null); R.time += G.stage.t; R.kills += G.stats.kills; const b = best(); snd.mode = 'menu'; ui.end({ title: 'Knocked out', text: R.mode === 'endless' ? `You reached wave ${R.stage + 1}. Best is ${b.wave}.` : `You reached stage ${R.stage + 1} of ${PLAN.length}, ${G.stage.p.name}.`, stats: [['points', R.score.toLocaleString()], ['time', time(R.time)], ['knockouts', R.kills], ['longest combo', G.player.maxCombo]], again: 'Run it back', onAgain: () => begin(freshRun(R.mode)), menu }); }
+function menu() {
+  halt(); G.state = 'title'; ui.play(false); ui.hint(''); snd.mode = 'menu'; G.enemies.length = G.big.length = G.orbs.length = G.pickups.length = 0; G.stage = null; fx.reset(); fx.scarf.visible = false; build({ n: 9, theme: ['neon', 'royal', 'acid'][(Math.random() * 3) | 0] }); G.city.U.uHero.value.set(0, -999, 0);
+  let s = store.get('run', null); if (s && (s.v !== 1 || !PLAN[s.stage] || !WEAPONS[s.weapon] || !DIFF[s.diff])) s = null; ui.title({ best: store.get('best', {}), save: s, go: () => begin(s), new: () => begin(freshRun('run')), end: () => begin(freshRun('endless')), free: () => begin(freshRun('free')) });
+}
+
+// ---------- first-time tips ----------
+const TIPS = { touch: { move: 'Drag your <b>left thumb</b> to run', jump: 'Tap <b>Jump</b>, and tap again in the air to flip', swing: '<b>Hold Swing</b> to fly through the streets', perfect: 'Let go of <b>Swing</b> when the cable turns <b>gold</b>', attack: 'Tap <b>Attack</b> to launch at an enemy, and keep tapping', dash: 'Tap <b>Dash</b> just before a red attack lands', slam: 'High up? Tap <b>Slam</b>', wall: 'Push into a building to <b>run up it</b>' }, keys: { move: '<b>W A S D</b> to run', jump: 'Tap <b>Space</b> to jump, and again in the air to flip', swing: '<b>Hold Space</b> or <b>F</b> to swing', perfect: 'Let go of <b>Space</b> when the cable turns <b>gold</b>', attack: '<b>Left click</b> or <b>J</b> to launch at an enemy, and keep pressing', dash: '<b>Shift</b> just before a red attack lands', slam: 'High up? <b>Right click</b> or <b>K</b> to slam', wall: 'Push into a building to <b>run up it</b>' }, pad: { move: '<b>Left stick</b> to run', jump: 'Tap <b>A</b> to jump, and again in the air to flip', swing: '<b>Hold RT</b> to swing', perfect: 'Let go of <b>RT</b> when the cable turns <b>gold</b>', attack: '<b>X</b> to launch at an enemy, and keep pressing', dash: '<b>B</b> just before a red attack lands', slam: 'High up? <b>Y</b> to slam', wall: 'Push into a building to <b>run up it</b>' } };
+const seen = new Set(store.get('tips', [])); let tip = null, tipT = 0;
+function tutStart() { tip = null; tipT = 1.6; ui.hint(''); }
+function tutNext(dt) { tipT -= dt; if (tip) { if (tip === 'move' && Math.hypot(inp.mx, inp.my) > 0.5) G.tut('move'); else if (tipT < -9) { tip = null; tipT = 2; ui.hint(''); } return; } if (tipT > 0) return; const o = ['move', 'jump', 'swing', 'attack', 'perfect', 'dash', 'wall', 'slam'].find((k) => !seen.has(k)); if (!o || G.stage.done) { ui.hint(''); return; } tip = o; tipT = 0; ui.hint(TIPS[inp.dev][o]); }
+G.tut = (k) => { if (!seen.has(k)) { seen.add(k); store.set('tips', [...seen]); } if (tip === k) { tip = null; tipT = 1.1; ui.hint(''); } };
+G.onDevice = () => { if (tip) ui.hint(TIPS[inp.dev][tip]); };
+
+// ---------- frame ----------
+let last = performance.now(); const o = V();
+function sim(real) {
+  const P = G.player; if (G.slowT > 0) { G.slowT -= real; if (G.slowT <= 0) { G.slow = 1; G.pslow = 1; } } let k = G.slow, pk = G.pslow ?? 1; if (G.slowT > 0 && G.slowT < 0.15) { const u = 1 - G.slowT / 0.15; k += (1 - k) * u; pk += (1 - pk) * u; } if (G.stop > 0) { G.stop -= real; k *= 0.05; pk *= 0.05; }
+  const w = real * k, pd = real * pk, n = Math.max(1, Math.ceil(Math.max(w, pd) / (1 / 80))), dt = w / n, pdt = pd / n;
+  for (let i = 0; i < n; i++) {
+    G.time += dt; P.update(pdt, inp); G.stage.update(dt); for (let j = G.enemies.length - 1; j >= 0; j--) if (!G.enemies[j].update(dt)) G.enemies.splice(j, 1); for (let j = G.big.length - 1; j >= 0; j--) if (!G.big[j].update(dt)) G.big.splice(j, 1); updateOrbs(dt); if (P.dead) continue;
+    for (let j = G.pickups.length - 1; j >= 0; j--) { const q = G.pickups[j]; q.t += dt; o.subVectors(P.pos, q.pos); const D = o.length(); if (q.t > 0.5) q.pos.addScaledVector(o, Math.min(1, dt * (2.5 + q.t * 3))); if (q.t > 0.5 && D < 2.6 && !G.stage.done) { G.pickups.splice(j, 1); bonusPick(); return; } if (G.stage.done) G.pickups.splice(j, 1); }
+  }
+}
+function draw(real) {
+  const P = G.player; G.city.update(cam.pos, G.state === 'title' ? o.set(0, -999, 0) : P.pos); batch.U.uTime.value = G.time; batch.begin();
+  if (G.state !== 'title') { P.draw(batch, G.state === 'play' ? real : 0); for (const e of G.enemies) e.draw(batch); for (const b of G.big) b.draw(batch); for (const q of G.pickups) { fx.glow(q.pos, 3, C.gold, 1); fx.glow(q.pos, 1, C.gold, 1, 3, true, 0.03); } const s = P.soft; if (s && s.alive && !P.dead && P.state !== 'strike') fx.glow(P.state === 'zip' ? P.target?.pos || s.pos : s.pos, (s.rad || 1) * 1.9, C.hero, 0.75, 1, true, 0.02); }
+  fx.update(G.state === 'play' ? real * G.slow : 0); fx.end(); batch.end(); const sp = G.state === 'play' ? clamp((P.vel.length() - 34) / 40, 0, 1) : 0; post.fin.uniforms.sp.value += (sp - post.fin.uniforms.sp.value) * Math.min(1, real * 6); post.render(scene, cam.c, !G.low);
+}
+export function frame(real) {
+  G.real += real; inp.poll(real); fx.begin();
+  if (G.state === 'play') {
+    if (inp.take('pause')) { G.pause(); } else { sim(real); G.shake = Math.max(0, G.shake - real * 2.1); G.fovKick *= Math.exp(-5 * real); cam.update(real * (G.stop > 0 ? 0.35 : 1), G.player, inp); cam.c.updateMatrixWorld(); if (G.state === 'play') { ui.hud(real); tutNext(real); } snd.wind(G.player.vel.length()); if (endT > 0 && G.state === 'play') { endT -= real; if (endT <= 0) endFn(); } }
+  } else { if (G.state === 'title') { cam.title(G.real, G.city); G.time += real; } else snd.wind(0); inp.take('pause') && G.state === 'pause' && resume(); while (inp.nav.length) ui.nav(inp.nav.shift()); }
+  draw(real); snd.music(real);
+}
+function loop(now) { requestAnimationFrame(loop); if (G.manual) return; const ms = now - last; last = now; if (document.hidden) return; adapt(ms); frame(clamp(ms / 1000, 0.001, 0.05)); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { G.pause(); snd.suspend(true); } else { last = performance.now(); if (snd.c) snd.suspend(false); } });
+addEventListener('pointerdown', () => snd.start(), true); addEventListener('keydown', () => snd.start(), true); document.getElementById('bP').addEventListener('click', () => { if (performance.now() - (inp.lastT || 0) > 350 || !inp.ptr.size) G.pause(); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && inp.dev === 'keys' && G.state === 'play') G.pause(); }); // Esc on a computer
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+G.saveOpt(); menu(); fit(); requestAnimationFrame(loop);
+window.NC = { post, batch, Enemy, POSES, G, frame, begin, freshRun, load, inp, PLAN, THREE, gl, rand, seen, take }; // for testing from the console

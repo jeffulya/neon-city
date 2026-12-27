@@ -1,0 +1,208 @@
+// Characters: skeleton, animation, and the smaller smooth parts such as weapons and drones.
+import { THREE, V, damp, clamp, smooth } from './util.js';
+import { Bodies, JOINT, LIGHT, NB } from './body.js';
+
+// ---------- smooth parts ----------
+function lathe(rings, sides = 20) { // rings: height, width, depth, x offset, z offset
+  const P = [], I = [], n = rings.length; for (const r of rings) for (let i = 0; i <= sides; i++) { const a = (i / sides) * Math.PI * 2; P.push(Math.cos(a) * r[1] * 0.5 + (r[3] || 0), r[0], Math.sin(a) * r[2] * 0.5 + (r[4] || 0)); }
+  for (let k = 0; k < n - 1; k++) for (let i = 0; i < sides; i++) { const a = k * (sides + 1) + i, b = a + sides + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const N = g.attributes.normal; for (let k = 0; k < n; k++) { const a = k * (sides + 1), b = a + sides; const v = V(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z); } return g;
+}
+const steps = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+function pebble(round) { const g = new THREE.BoxGeometry(1, 1, 1, 8, 8, 8), p = g.attributes.position, n = g.attributes.normal, v = V(), c = V(), h = 0.5 - round; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.set(clamp(v.x, -h, h), clamp(v.y, -h, h), clamp(v.z, -h, h)); v.sub(c); if (v.lengthSq() < 1e-8) v.fromBufferAttribute(n, i); v.normalize(); n.setXYZ(i, v.x, v.y, v.z); v.multiplyScalar(round).add(c); p.setXYZ(i, v.x, v.y, v.z); } return g; }
+const GEO = {
+  octa: new THREE.SphereGeometry(0.5, 26, 18), box: pebble(0.24), ring: new THREE.TorusGeometry(0.5, 0.05, 10, 44).rotateX(Math.PI / 2),
+  spike: lathe([[0, 0.001, 0.001], ...steps(12, (t) => [t, 1 * (1 - t) ** 0.8 + 0.015, (1 - t) ** 0.8 + 0.015, 0, t * t * 0.25]), [1.01, 0.001, 0.001, 0, 0.25]], 16),
+  rod: lathe([[0, 0.001, 0.001], [0, 0.8, 0.8], [0.02, 1, 1], [0.98, 1, 1], [1, 0.8, 0.8], [1, 0.001, 0.001]], 14),
+  blade: lathe([[0, 0.001, 0.001], [0, 1, 1], ...steps(14, (t) => [0.02 + t * 0.9, 0.95 - 0.35 * t, 1 - 0.25 * t, 0, -0.55 * t * t]), [1, 0.05, 0.05, 0, -0.95]], 12),
+};
+
+const STRIDE = 28, CAP = 220;
+export class Batch {
+  constructor(scene) {
+    this.parts = {}; const c = (h) => ({ value: new THREE.Color(h) });
+    this.U = { uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(0x8fa8ff), uSkyC: c(0x1a2050), uGndC: c(0x2a1048), uHorC: c(0x5a2a90), uTime: { value: 0 } };
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: this.U, alphaToCoverage: true,
+      vertexShader: 'attribute vec4 m0,m1,m2,m3,iCol,iOut,iFx;varying vec4 vC,vO,vF;varying vec3 vN,vP;void main(){mat4 M=mat4(m0,m1,m2,m3);vec4 w=M*vec4(position,1.);vP=w.xyz;vec3 s=vec3(dot(M[0].xyz,M[0].xyz),dot(M[1].xyz,M[1].xyz),dot(M[2].xyz,M[2].xyz));vN=normalize(mat3(M)*(normal/s));vC=iCol;vO=iOut;vF=iFx;gl_Position=projectionMatrix*viewMatrix*w;}',
+      fragmentShader: `precision highp float;varying vec4 vC,vO,vF;varying vec3 vN,vP;${LIGHT}
+        void main(){vec3 N=normalize(vN),E=normalize(cameraPosition-vP);vec3 c=lit(vC.rgb,N,E,.65,.4);float r=pow(1.-max(dot(N,E),0.),2.6);c+=vO.rgb*vO.a*r*.7;c=mix(c,vC.rgb*(2.2+1.6*max(dot(N,E),0.)),vC.a);c=mix(c,vec3(1.7),vF.x*.8);float a=min(vF.y,clamp((distance(vP,cameraPosition)-1.3)/2.6,0.,1.));if(a<.02)discard;gl_FragColor=vec4(c,a);}`,
+    });
+    this.bodies = new Bodies(scene, (k) => { const s = Array.from({ length: NB }, () => new THREE.Matrix4()); skeleton(s, new THREE.Matrix4(), BIND, JOINT(k), 0, 0, 0); return s; }, this.U);
+    for (const k in GEO) {
+      const g = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal']) g.setAttribute(a, GEO[k].attributes[a]); g.setIndex(GEO[k].index);
+      const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(STRIDE * CAP), STRIDE, 1); buf.setUsage(THREE.DynamicDrawUsage);
+      ['m0', 'm1', 'm2', 'm3', 'iCol', 'iOut', 'iFx'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
+      const a = new THREE.Mesh(g, this.mat); a.frustumCulled = false; a.renderOrder = 2; scene.add(a); this.parts[k] = { g, buf, a, n: 0 };
+    }
+  }
+  begin() { for (const k in this.parts) this.parts[k].n = 0; this.bodies.begin(); }
+  // col: [r,g,b,glow], out: [r,g,b,rim strength], flash 0..1, fade 0..1
+  push(k, m, col, out, flash = 0, fade = 1) {
+    const p = this.parts[k]; if (p.n >= CAP) return; const A = p.buf.array, o = p.n++ * STRIDE; A.set(m.elements, o); A[o + 16] = col[0]; A[o + 17] = col[1]; A[o + 18] = col[2]; A[o + 19] = col[3] || 0; A[o + 20] = out[0]; A[o + 21] = out[1]; A[o + 22] = out[2]; A[o + 23] = out[3]; A[o + 24] = flash; A[o + 25] = fade;
+  }
+  end() { for (const k in this.parts) { const p = this.parts[k]; p.g.instanceCount = p.n; p.a.visible = p.n > 0; if (p.n) { p.buf.clearUpdateRanges(); p.buf.addUpdateRange(0, p.n * STRIDE); p.buf.needsUpdate = true; } } this.bodies.end(); }
+}
+export const rgb = (h, a = 0) => { const c = new THREE.Color(h); return [c.r, c.g, c.b, a]; };
+
+// ---------- poses ----------
+// Angles in radians. A = arm forward, O = arm out, T = arm swing sideways, E = elbow, W = wrist, H = hip forward, S = hip out, K = knee, F = toes pointed.
+const KEYS = ['rp', 'rr', 'ry', 'sp', 'st', 'sr', 'hp', 'hy', 'LA', 'LO', 'LT', 'LE', 'RA', 'RO', 'RT', 'RE', 'LH', 'LS', 'LK', 'RH', 'RS', 'RK', 'y', 'RW', 'LF', 'RF'];
+const IX = Object.fromEntries(KEYS.map((k, i) => [k, i])), NK = KEYS.length;
+export const pose = (o) => { const a = new Float32Array(NK); a[IX.LO] = a[IX.RO] = 0.18; a[IX.LE] = a[IX.RE] = 0.35; a[IX.RW] = 0.5; for (const k in o) a[IX[k]] = o[k]; return a; };
+const mirror = (o) => { const m = {}; for (const k in o) { const f = k[0]; m[f === 'L' ? 'R' + k.slice(1) : f === 'R' && k !== 'RW' ? 'L' + k.slice(1) : k] = ['rr', 'ry', 'st', 'sr', 'hy'].includes(k) ? -o[k] : o[k]; } return m; };
+const SWAP = KEYS.map((k) => (k === 'RW' ? IX.RW : k[0] === 'L' ? IX['R' + k.slice(1)] : k[0] === 'R' ? IX['L' + k.slice(1)] : IX[k])), NEG = KEYS.map((k) => (['rr', 'ry', 'st', 'sr', 'hy'].includes(k) ? -1 : 1));
+const BIND = (() => { const a = new Float32Array(NK); a[IX.LO] = a[IX.RO] = 0.85; a[IX.LS] = a[IX.RS] = 0.12; return a; })();
+
+const AIRF = { LF: 0.75, RF: 0.75 };
+export const POSES = {
+  idle: pose({ sp: 0.16, st: 0.25, LA: 0.75, LE: 1.55, RA: 0.35, RE: 1.7, LH: 0.4, LK: 0.5, RH: -0.25, RK: 0.35, y: -0.05, LO: 0.3, RO: 0.32, LS: 0.08, RS: 0.1, hp: -0.05, hy: -0.15 }),
+  rise: pose({ sp: -0.12, rp: 0.12, LA: 2.6, LO: 0.35, LE: 0.35, RA: -0.7, RO: 0.5, RE: 0.7, LH: 1.45, LK: 1.75, RH: -0.35, RK: 0.35, hp: -0.25, LF: 0.5, RF: 1 }),
+  fallA: pose({ sp: -0.18, rp: 0.35, st: 0.18, LA: 1.0, LO: 1.35, LE: 0.55, RA: 0.4, RO: 1.5, RE: 0.4, LH: 0.95, LK: 1.25, RH: -0.15, RK: 0.75, hp: -0.25, ...AIRF }),
+  fallB: pose({ sp: -0.12, rp: 0.35, st: -0.18, LA: 0.4, LO: 1.5, LE: 0.4, RA: 1.0, RO: 1.35, RE: 0.55, LH: -0.1, LK: 0.7, RH: 0.9, RK: 1.2, hp: -0.25, ...AIRF }),
+  dive: pose({ rp: 1.95, sp: -0.08, LA: -0.35, LO: 0.22, LE: 0.08, RA: -0.35, RO: 0.22, RE: 0.08, LH: -0.02, LK: 0.1, RH: -0.12, RK: 0.32, hp: -0.5, LF: 1.1, RF: 1.1 }),
+  tuck: pose({ sp: 0.75, hp: 0.45, LA: 1.35, LO: 0.2, LE: 1.5, RA: 1.35, RO: 0.2, RE: 1.5, LH: 2.1, LK: 2.2, RH: 1.95, RK: 2.1, ...AIRF }),
+  layout: pose({ sp: -0.5, hp: -0.4, LA: 2.4, LO: 1.0, LE: 0.12, RA: 2.5, RO: 0.9, RE: 0.12, LH: -0.4, LK: 0.2, RH: -0.3, RK: 0.45, LF: 1.1, RF: 1.1 }),
+  swan: pose({ rp: 1.05, sp: -0.45, hp: -0.55, LA: 0.25, LO: 1.6, LE: 0.12, RA: 0.25, RO: 1.6, RE: 0.12, LH: -0.35, LK: 0.35, RH: -0.15, RK: 0.12, LF: 1.1, RF: 1.1 }),
+  wrap: pose({ sp: 0.05, LA: 1.45, LO: -0.35, LE: 1.9, RA: 1.4, RO: -0.35, RE: 1.9, LH: -0.05, LK: 0.12, RH: 0.05, RK: 0.12, LF: 1.1, RF: 1.1 }),
+  spinH: pose({ rp: 1.25, sp: 0.0, LA: 1.45, LO: -0.3, LE: 1.95, RA: 1.4, RO: -0.3, RE: 1.95, LH: -0.1, LK: 0.12, RH: 0.05, RK: 0.12, hp: -0.3, LF: 1.1, RF: 1.1 }),
+  split: pose({ sp: -0.15, rp: 0.2, LA: 0.3, LO: 1.45, LE: 0.2, RA: 1.6, RO: 0.9, RE: 0.2, LH: 1.65, LK: 0.12, RH: -0.95, RK: 0.35, hp: -0.1, LF: 1, RF: 1 }),
+  cast: pose({ sp: -0.25, st: 0.55, LA: 2.55, LO: 0.15, LE: 0.05, RA: -0.6, RO: 0.8, RE: 0.9, LH: 0.7, LK: 1.2, RH: -0.3, RK: 0.9, hp: -0.35, ...AIRF }),
+  sw0: pose({ rp: 0.3, sp: -0.3, st: 0.35, LA: 3.0, LO: 0.05, LE: 0.25, RA: 2.3, RO: 0.35, RE: 0.8, LH: -0.55, LK: 1.35, RH: 0.35, RK: 1.7, hp: -0.35, ...AIRF }),
+  sw1: pose({ rp: 0.1, sp: -0.45, st: 0.3, sr: 0.12, LA: 3.12, LO: 0.03, LE: 0.02, RA: -0.4, RO: 1.1, RE: 0.25, LH: -0.35, LK: 0.12, RH: -0.75, RK: 0.55, hp: -0.1, LF: 1.1, RF: 1.1 }),
+  sw2: pose({ rp: -0.25, sp: 0.2, st: -0.3, LA: 2.95, LO: 0.1, LE: 0.3, RA: 0.4, RO: 1.2, RE: 0.3, LH: 1.6, LK: 0.12, RH: 1.05, RK: 0.9, hp: 0.15, ...AIRF }),
+  sw3: pose({ rp: -0.4, sp: 0.55, st: -0.45, LA: 2.5, LO: 0.1, LE: 1.25, RA: 2.0, RO: 0.2, RE: 1.4, LH: 2.0, LK: 1.5, RH: 1.75, RK: 1.95, hp: 0.1, ...AIRF }),
+  dash: pose({ rp: 1.0, sp: 0.1, LA: -0.8, LO: 0.35, LE: 0.15, RA: 1.9, RO: 0.1, RE: 0.1, LH: 0.9, LK: 1.6, RH: -0.4, RK: 0.25, hp: -0.75, ...AIRF }),
+  zip: pose({ rp: 1.1, sp: 0.05, st: -0.55, LA: 1.9, LO: 0.1, LE: 0.15, RA: -0.6, RO: 0.6, RE: 1.9, LH: -0.25, LK: 0.35, RH: 0.75, RK: 1.7, hp: -0.8, ...AIRF }),
+  zipK: pose({ rp: -0.35, sp: 0.2, st: 0.35, LA: 0.6, LO: 0.9, LE: 1.0, RA: -0.5, RO: 0.8, RE: 0.6, LH: 0.8, LK: 1.9, RH: 1.75, RK: 0.05, hp: 0.25, LF: 0.6, RF: -0.1 }),
+  land: pose({ rp: 0.35, sp: 0.55, LA: 0.5, LO: 0.7, LE: 0.7, RA: -0.6, RO: 0.6, RE: 0.6, LH: 1.5, LK: 1.75, RH: 0.6, RK: 1.7, y: -0.42, hp: -0.4 }),
+  hurt: pose({ rp: -0.7, sp: -0.4, LA: 1.0, LO: 0.9, LE: 0.3, RA: 1.0, RO: 0.9, RE: 0.3, LH: 0.9, LK: 0.6, RH: 0.6, RK: 0.8, hp: 0.4, ...AIRF }),
+  windup: pose({ sp: -0.25, st: -0.7, LA: 1.2, LE: 0.9, RA: 2.5, RO: 0.6, RE: 1.5, LH: 0.7, LK: 0.8, RH: -0.4, RK: 0.5, RW: -0.4 }),
+  lunge: pose({ rp: 0.7, sp: 0.35, st: 0.8, LA: -0.6, LE: 0.8, RA: 1.6, RO: 0.1, RE: 0.05, LH: -0.7, LK: 0.4, RH: 1.2, RK: 0.9, RW: 1.3 }),
+  board: pose({ ry: -1.1, sp: 0.35, LA: 0.6, LO: 1.0, LE: 0.5, RA: 0.3, RO: 1.1, RE: 0.6, LH: 0.5, LS: 0.35, LK: 0.8, RH: 0.4, RS: 0.35, RK: 0.8, y: -0.12, hy: 1.0 }),
+  win: pose({ sp: -0.1, RA: 3.0, RO: 0.2, RE: 0.1, LA: 0.2, LO: 0.7, LE: 1.7, LH: 0.2, LK: 0.2, RH: -0.1, RK: 0.1, RW: 1.4 }),
+};
+POSES.fall = POSES.fallA;
+
+// Attack moves. a = wind-up, b = contact. spin / flip = full turns during the move. arc = slash drawing.
+const M = (a, b, x = {}) => ({ a: pose(a), b: pose(b), spin: 0, flip: 0, ...x });
+const jabA = { sp: 0.1, st: -0.6, RA: 0.6, RO: 0.5, RE: 2.1, LA: 1.2, LE: 1.4, LH: 0.8, LK: 0.8, RH: -0.5, RK: 0.6 };
+const jabB = { rp: 0.35, sp: 0.2, st: 0.8, RA: 1.6, RO: 0, RE: 0, LA: 0.2, LO: 0.6, LE: 1.9, LH: 1.0, LK: 1.0, RH: -0.8, RK: 0.3 };
+const kickA = { rp: 0.1, st: -0.7, LA: 1.0, LO: 0.7, LE: 1.0, RA: 0.4, RO: 0.9, RE: 1.0, RH: 0.6, RK: 1.9, LH: 0.1, LK: 0.3 };
+const kickB = { rp: -0.45, st: 0.5, LA: 0.2, LO: 1.0, LE: 0.5, RA: -0.6, RO: 0.9, RE: 0.4, RH: 1.75, RK: 0, LH: -0.2, LK: 0.3 };
+const upA = { rp: 0.4, sp: 0.5, st: -0.5, RA: -0.3, RO: 0.2, RE: 1.2, LA: 1.0, LE: 1.6, LH: 1.2, LK: 1.6, RH: 0.7, RK: 1.7, y: -0.3 };
+const upB = { rp: -0.25, sp: -0.35, st: 0.6, RA: 2.8, RO: 0.05, RE: 0.25, LA: -0.4, LO: 0.4, LE: 1.0, LH: 1.5, LK: 1.8, RH: -0.3, RK: 0.2, y: 0.1, RW: 1.2 };
+const slA = { sp: -0.05, st: -0.9, RA: 1.9, RO: 0.4, RT: 1.3, RE: 0.9, LA: 0.9, LE: 1.2, LH: 0.8, LK: 0.8, RH: -0.5, RK: 0.6, RW: 0.4 };
+const slB = { rp: 0.3, sp: 0.2, st: 0.9, RA: 1.45, RO: 0, RT: -0.9, RE: 0.1, LA: -0.4, LO: 0.8, LE: 0.7, LH: 1.1, LK: 1.0, RH: -0.8, RK: 0.3, RW: 1.3 };
+const chA = { sp: -0.3, RA: 3.0, RO: 0.2, RE: 0.8, LA: 2.6, LO: 0.1, LE: 0.9, LH: 0.8, LK: 1.2, RH: 0.2, RK: 1.3, RW: 0.1 };
+const chB = { rp: 0.5, sp: 0.55, RA: 0.9, RO: 0, RE: 0.1, LA: 0.7, LO: 0, LE: 0.5, LH: 1.1, LK: 1.1, RH: -0.7, RK: 0.5, RW: 1.1 };
+export const MOVES = {
+  fists: [
+    M(jabA, jabB, { arc: 'jab' }), M(mirror(jabA), mirror(jabB), { arc: 'jab' }), M(kickA, kickB, { arc: 'h', spin: 0 }),
+    M(mirror(kickA), mirror(kickB), { arc: 'h2', spin: 1 }), M(upA, upB, { arc: 'up' }), M(chA, chB, { arc: 'down', flip: 1 }),
+    M(jabA, jabB, { arc: 'jab', spin: 1 }), M(kickA, kickB, { arc: 'h', spin: 1, flip: 0 }),
+  ],
+  blade: [
+    M(slA, slB, { arc: 'h' }), M(slB, slA, { arc: 'h2' }), M(upA, upB, { arc: 'up' }), M(chA, chB, { arc: 'down' }),
+    M(slA, slB, { arc: 'h', spin: 1 }), M(slB, slA, { arc: 'h2', spin: -1 }), M(chA, chB, { arc: 'down', flip: 1 }), M(slA, slB, { arc: 'h', spin: 2 }),
+  ],
+};
+export const FINISH = { fists: M(kickA, kickB, { arc: 'h', spin: 1 }), blade: M(slA, slB, { arc: 'h', spin: 1.0 }) };
+export const LAUNCH = M(upA, upB, { arc: 'up' });
+export const SLAM = pose({ LF: 0.6, RF: 0.6, rp: 0.6, sp: 0.5, RA: 2.7, RO: 0.1, RE: 0.4, LA: 2.7, LO: 0.1, LE: 0.4, LH: 1.2, LK: 1.8, RH: 1.0, RK: 1.8, RW: 0.6 });
+
+
+// ---------- skeleton ----------
+const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), v1 = V(), v2 = V(), one = V(1, 1, 1);
+const mt = new THREE.Matrix4(), mo = new THREE.Matrix4(), rootM = new THREE.Matrix4(), hold = new THREE.Matrix4();
+const vx = V(), vy = V(), vz = V(), mb = new THREE.Matrix4(), q3 = new THREE.Quaternion();
+const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
+function skeleton(m, base, c, J, spin, flip, tw) {
+  const node = (i, parent, x, y, z) => m[i].multiplyMatrices(parent, mt.compose(v1.set(x, y, z), q1, one));
+  q1.setFromAxisAngle(Y, c[2] + spin); q1.multiply(q2.setFromAxisAngle(X, c[0] + flip)); q1.multiply(q2.setFromAxisAngle(Z, c[1])); q1.multiply(q2.setFromAxisAngle(Y, tw)); node(0, base, 0, c[22], 0);
+  q1.setFromEuler(e1.set(c[3] * 0.45, c[4] * 0.4, c[5] * 0.5, 'YXZ')); node(15, m[0], 0, 0.085, 0); q1.setFromEuler(e1.set(c[3] * 0.55, c[4] * 0.6, c[5] * 0.5, 'YXZ')); node(1, m[15], 0, 0.17, 0);
+  q1.setFromEuler(e1.set(c[6] - c[3] * 0.5, c[7] - c[4] * 0.7, -c[5] * 0.4, 'YXZ')); node(2, m[1], 0, 0.385, 0.008);
+  for (const s of [1, -1]) {
+    const o = s > 0 ? 8 : 12, h = s > 0 ? 16 : 19, A = s > 0 ? 3 : 6, L = s > 0 ? 9 : 12, lift = clamp(c[o] - 1.1, 0, 2) * 0.026 + clamp(c[o + 1] - 0.8, 0, 1) * 0.02;
+    q1.setFromAxisAngle(Y, s * c[o + 2]); q1.multiply(q2.setFromAxisAngle(Z, s * c[o + 1])); q1.multiply(q2.setFromAxisAngle(X, -c[o])); node(A, m[1], s * (J.sx - lift * 0.5), 0.262 + lift, -0.01);
+    q1.setFromAxisAngle(X, -c[o + 3]); node(A + 1, m[A], 0, -0.285, 0); q1.setFromAxisAngle(X, -0.12 * c[o + 3]); node(A + 2, m[A + 1], 0, -0.265, 0);
+    q1.setFromAxisAngle(Z, s * c[h + 1]); q1.multiply(q2.setFromAxisAngle(X, -c[h])); node(L, m[0], s * J.hx, -0.045, 0);
+    q1.setFromAxisAngle(X, c[h + 2]); node(L + 1, m[L], 0, -0.44, 0); q1.setFromAxisAngle(X, c[s > 0 ? 24 : 25]); node(L + 2, m[L + 1], 0, -0.44, 0);
+  }
+}
+// How stiff each joint is. Hands, feet and head lag behind the body, which is what makes motion flow.
+const STIFF = KEYS.map((k) => (/^[LR][EKF]|RW|hy|hp/.test(k) ? 0.72 : /^[LR][AOT]/.test(k) ? 0.86 : /^[LR][HS]/.test(k) ? 0.9 : 1)), DAMP = KEYS.map((k) => (/^[LR][EKF]|RW/.test(k) ? 0.6 : /^[LR][AOT]|hy|hp/.test(k) ? 0.7 : 0.88));
+const mix = (o, a, b, t) => { for (let i = 0; i < NK; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
+
+// Moves in the air. Each is a list of [time 0..1, pose], plus whole turns: f flips, t twists, s spins.
+export const TRICKS = {
+  leap: { d: 0.62, k: [[0, 'rise'], [0.35, 'split'], [1, 'fallA']] },
+  front: { d: 0.6, f: 1, k: [[0, 'rise'], [0.2, 'tuck'], [0.62, 'tuck'], [1, 'fallB']] },
+  double: { d: 0.95, f: 2, k: [[0, 'layout'], [0.16, 'tuck'], [0.72, 'tuck'], [1, 'swan']] },
+  back: { d: 0.8, f: -1, k: [[0, 'rise'], [0.3, 'layout'], [0.75, 'layout'], [1, 'fallA']] },
+  cork: { d: 0.95, f: -1, t: 1, k: [[0, 'layout'], [0.25, 'wrap'], [0.65, 'wrap'], [1, 'fallB']] },
+  barrel: { d: 0.9, t: 2, k: [[0, 'swan'], [0.2, 'spinH'], [0.7, 'spinH'], [1, 'swan']] },
+  swan: { d: 1.1, k: [[0, 'layout'], [0.25, 'swan'], [0.8, 'swan'], [1, 'fallA']] },
+  gainer: { d: 1.0, f: -1, t: 0.0, k: [[0, 'sw2'], [0.25, 'split'], [0.6, 'layout'], [1, 'fallA']] },
+  roll: { d: 0.46, f: 1, k: [[0, 'land'], [0.2, 'tuck'], [0.7, 'tuck'], [1, 'land']] },
+  vault: { d: 0.6, f: 1, t: 0.0, k: [[0, 'rise'], [0.25, 'split'], [0.6, 'tuck'], [1, 'fallA']] },
+};
+
+export class Puppet {
+  constructor(look) {
+    this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
+    this.quat = new THREE.Quaternion(); this.spin = 0; this.flip = 0; this.tw = 0; this.flash = 0; this.fade = 1; this.k = 18; this.side = 1; this.m = Array.from({ length: NB }, () => new THREE.Matrix4());
+    this.hand = V(); this.handL = V(); this.chest = V(); this.head = V(); this.kneeL = V(); this.kneeR = V(); this.footL = V(); this.footR = V(); this.neck = V(); this.scale = look.scale || 1.3; this.trick = null;
+  }
+  // Running: the stride lengthens and the body leans in as you speed up.
+  run(speed, dt, climb = false) {
+    this.phase += dt * clamp(5.5 + speed * 0.36, 5.5, 17.5); const f = this.phase, s = Math.sin(f), c = Math.cos(f), a = clamp(speed / 22, 0.3, 1.2), t = this.tmp, fast = clamp((speed - 26) / 18, 0, 1); t.fill(0);
+    const leg = (p) => { const S = Math.sin(p), C = Math.cos(p); return [0.38 * a + S * (0.95 + 0.2 * fast) * a + 0.1 * Math.sin(2 * p) * a, 0.28 + (0.95 - 0.95 * Math.sin(p + 0.9)) * 0.98 * a * (C > 0 ? 0.72 : 1), 0.25 - 0.5 * S + 0.35 * Math.max(0, -S)]; }, L = leg(f), R = leg(f + Math.PI);
+    t[IX.LH] = L[0]; t[IX.LK] = L[1]; t[IX.LF] = L[2]; t[IX.RH] = R[0]; t[IX.RK] = R[1]; t[IX.RF] = R[2];
+    t[IX.rp] = (climb ? 0.12 : 0.14 + 0.24 * fast + 0.1 * a); t[IX.sp] = 0.14 * a + 0.05 * Math.sin(2 * f + 0.6); t[IX.st] = -s * 0.34 * a; t[IX.ry] = s * 0.13 * a; t[IX.rr] = c * 0.05 * a; t[IX.sr] = -c * 0.06 * a; t[IX.hp] = -0.2 * a - 0.18 * fast; t[IX.hy] = 0;
+    const arm = (S) => [0.12 - S * 1.05 * a, 0.2 + 0.05 * S, -0.12 - 0.14 * S, 1.45 - 0.42 * S], la = arm(s), ra = arm(-s); t.set(la, IX.LA); t.set(ra, IX.RA); t[IX.RW] = 0.45; t[IX.y] = -0.05 + 0.055 * a * Math.cos(2 * f + 0.5); this.ref = t; this.k = 34;
+  }
+  set(p, k = 16) { this.ref = p; this.k = k; }
+  mirrored(p, on) { if (!on) return p; const o = this.tm2; for (let i = 0; i < NK; i++) o[i] = p[SWAP[i]] * NEG[i]; return o; }
+  // Play an attack at progress u (0..1): wind up, snap through the target, follow through, recover.
+  attack(m, u) {
+    const t = this.tmp, A = m.a, B = m.b; if (u < 0.12) { mix(t, A, A, 0); this.k = 52; } else if (u < 0.3) { mix(t, A, B, smooth((u - 0.12) / 0.16)); this.k = 62; } else { const f = smooth((u - 0.3) / 0.35) * 0.26 - smooth((u - 0.65) / 0.35) * 0.55; for (let i = 0; i < NK; i++) t[i] = B[i] + (B[i] - A[i]) * f; this.k = 40; }
+    this.ref = t; const e = smooth(clamp((u - 0.04) / 0.82, 0, 1)); this.spin = -m.spin * Math.PI * 2 * e; this.flip = m.flip * Math.PI * 2 * e; this.tw = 0;
+  }
+  start(name, dir = 1) { this.trick = { n: TRICKS[name], t: 0, dir, f0: this.flip, t0: this.tw }; }
+  // Advance the current air move. Returns false once it is over.
+  air(dt) {
+    const T = this.trick; if (!T) return false; T.t += dt; const n = T.n, u = clamp(T.t / n.d, 0, 1), K = n.k; let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; mix(this.tmp, POSES[K[i][1]], POSES[K[i + 1][1]], smooth((u - K[i][0]) / (K[i + 1][0] - K[i][0]))); this.ref = this.mirrored(this.tmp, T.dir < 0); this.k = 17;
+    const e = u * u * (3 - 2 * u) * 0.75 + u * 0.25; this.flip = T.f0 * (1 - smooth(u * 3)) + (n.f || 0) * Math.PI * 2 * e; this.tw = T.t0 * (1 - smooth(u * 3)) + (n.t || 0) * T.dir * Math.PI * 2 * e; this.spin *= Math.exp(-10 * dt); if (u >= 1) { this.trick = null; this.flip = this.tw = 0; } return true;
+  }
+  // Unwind any leftover turn the short way round.
+  settle(dt, k = 13) { this.trick = null; for (const q of ['flip', 'tw', 'spin']) { let r = this[q] % (Math.PI * 2); if (r > Math.PI) r -= Math.PI * 2; if (r < -Math.PI) r += Math.PI * 2; this[q] = r * Math.exp(-k * dt); } }
+  // Falling: never still. Arms circle for balance and the legs cycle through the air.
+  flail(dt, k = 9, amt = 1) { this.clock += dt * 5.2; const u = 0.5 + 0.5 * Math.sin(this.clock), t = mix(this.tmp, POSES.fallA, POSES.fallB, u), c = this.clock; t[IX.LA] += Math.sin(c * 1.31) * 0.35 * amt; t[IX.RA] += Math.sin(c * 1.17 + 2) * 0.35 * amt; t[IX.LO] += Math.cos(c * 1.31) * 0.2; t[IX.RO] += Math.cos(c * 1.17 + 2) * 0.2; t[IX.rr] = Math.sin(c * 0.61) * 0.16; t[IX.ry] = Math.sin(c * 0.47) * 0.2; this.ref = t; this.k = k; }
+  // Turn the body so it faces f with its head toward u.
+  aim(f, u, k, dt) {
+    if (f.lengthSq() < 1e-4) return; vz.copy(f).normalize(); vx.crossVectors(u, vz); if (vx.lengthSq() < 1e-3) return; vx.normalize(); vy.crossVectors(vz, vx);
+    mb.makeBasis(vx, vy, vz); q3.setFromRotationMatrix(mb); this.quat.slerp(q3, dt === undefined ? 1 : 1 - Math.exp(-k * dt));
+  }
+  // Every joint is a spring chasing the pose, so it swings through and settles instead of stopping dead.
+  step(dt) {
+    const c = this.cur, v = this.vel, r = this.ref, w0 = clamp(this.k * 1.05 + 4, 6, 62), n = dt > 0.009 ? 2 : 1, h = dt / n;
+    for (let s = 0; s < n; s++) for (let i = 0; i < NK; i++) { const w = w0 * STIFF[i]; v[i] = (v[i] + (r[i] - c[i]) * w * w * h) / (1 + 2 * DAMP[i] * w * h + w * w * h * h); c[i] += v[i] * h; } this.flash = damp(this.flash, 0, 24, dt);
+  }
+  solve(pos) { const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
+  snapshot(pos) { this.solve(pos); return this.m.map((m) => m.clone()); }
+
+  draw(B, pos, fadeOverride) {
+    const L = this.look, fl = this.flash, fd = fadeOverride ?? this.fade, o = L.out, k = Math.min(2.2, o[3]); this.solve(pos); if (fd <= 0.02) return;
+    B.bodies.add(this.type, this.m, { a: L.col, b: L.col2, glow: L.glow, rim: [o[0] * k, o[1] * k, o[2] * k], flash: fl, fade: fd, add: L.add || 0 });
+    const put = (g, m, x, y, z, sx, sy, sz, cc) => { mt.compose(v1.set(x, y, z), q1, v2.set(sx, sy, sz)); B.push(g, mo.multiplyMatrices(m, mt), cc, o, fl, fd); };
+    if (L.weapon) for (const s of L.weapon.dual ? [-1, 1] : [-1]) {
+      const W = L.weapon; q1.setFromAxisAngle(X, Math.PI / 2 + (s < 0 ? this.cur[IX.RW] : 0.9)); hold.multiplyMatrices(this.m[s < 0 ? 8 : 5], mt.compose(v1.set(0, -0.075, 0.012), q1, one)); q1.identity();
+      if (W.kind === 'staff') { put('rod', hold, 0, -W.len * 0.55, 0, 0.042, W.len * 1.5, 0.042, L.col2); for (const q of [0.68, -0.55]) put('rod', hold, 0, W.len * q, 0, 0.07 * W.wide, W.len * 0.28, 0.07 * W.wide, W.col); put('octa', hold, 0, W.len * 0.98, 0, 0.11 * W.wide, 0.11 * W.wide, 0.11 * W.wide, W.col); }
+      else { put('rod', hold, 0, -0.12, 0, 0.036, 0.23, 0.042, L.col2); put('ring', hold, 0, 0.1, 0, 0.13, 0.13, 0.15, W.col); put('blade', hold, 0, 0.1, 0, 0.022, W.len, 0.085 * W.wide, W.col); }
+    }
+    if (L.boardOn) { q1.identity(); mt.compose(pos, this.quat, v2.set(this.scale, this.scale, this.scale)); hold.copy(mt); const b = (g, ...a) => { mt.compose(v1.set(a[0], a[1], a[2]), q1, v2.set(a[3], a[4], a[5])); B.push(g, mo.multiplyMatrices(hold, mt), a[6], o, fl, fd); }; b('octa', 0, -1.04, 0, 0.42, 0.09, 1.45, L.col); b('octa', 0, -1.09, 0, 0.26, 0.07, 1.15, L.glow); }
+  }
+}
+// Distance from the body centre to the soles at scale 1.
+export const LEG = 1.0;

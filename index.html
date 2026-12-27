@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Neon City</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b0a24">
+<link rel="stylesheet" href="game.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Neon City"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head><body data-dev="keys">
+<div id="g">
+  <canvas id="c" aria-label="Game view"></canvas>
+  <div id="vig"></div><div id="flash"></div>
+
+  <div id="hud" hidden>
+    <div id="me">
+      <div class="bar hp"><i id="hpG"></i><i id="hpF"></i><b id="hpT"></b></div>
+      <div class="bar dr"><i id="drF"></i></div>
+      <div id="pips"><span id="pl"></span><span id="pd"></span></div>
+    </div>
+    <canvas id="rad" width="208" height="208" aria-label="Enemy radar"></canvas>
+    <div id="obj"><div id="oM"></div><div id="oS"></div><div class="bar ob"><i id="oF"></i></div><div id="oT"></div></div>
+    <button id="bP" aria-label="Pause"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 5h4v14H7zM14 5h4v14h-4z" fill="currentColor"/></svg></button>
+    <div id="sty"><div id="sR"></div><div id="sW"></div><div class="bar st"><i id="sF"></i></div><div id="cb"></div></div>
+    <div id="pops"></div><div id="nums"></div><div id="arrows"></div><div id="hint"></div><div id="card"></div>
+  </div>
+
+  <div id="touch" hidden>
+    <div id="stick"><div id="knob"></div></div>
+    <div class="tb" data-b="jump" id="tU"><svg viewBox="0 0 24 24"><path d="M6 13l6-7 6 7M6 19l6-7 6 7"/></svg><span>Jump</span></div>
+    <div class="tb big" data-b="swing" id="tJ"><svg viewBox="0 0 24 24"><path d="M4 4c2 9 8 14 16 13M20 17l-5-1M20 17l-3 4"/></svg><span>Swing</span></div>
+    <div class="tb big" data-b="attack" id="tA"><svg viewBox="0 0 24 24"><path d="M4 20 19 5M19 5v6M19 5h-6M4 14l6 6"/></svg><span>Attack</span></div>
+    <div class="tb" data-b="dash" id="tD"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><span>Dash</span></div>
+    <div class="tb" data-b="heavy" id="tH"><svg viewBox="0 0 24 24"><path d="M12 3v13M6 11l6 6 6-6M4 21h16"/></svg><span>Slam</span></div>
+    <div class="tb gold" data-b="drive" id="tO"><svg viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 8-12h-6z"/></svg></div>
+  </div>
+
+  <div id="scr"><section class="panel title"><h1>Neon City</h1><p class="lead">Loading the city…</p></section></div>
+</div>
+<script type="module" src="game.js"></script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+</body></html>
