@@ -17,6 +17,8 @@ export const TYPES = {
 let uid = 0;
 
 export class Enemy {
+  freeze(t) { if (!this.alive || this.boss) { this.chill = 2; return; } this.ice = Math.max(this.ice || 0, t * (this.elite || this.type === 'brute' ? 0.6 : 1)); this.threat = 0; if (this.warnR) { this.warnR.t = 1; this.warnR.m.visible = false; this.warnR = null; } G.fx.burst(this.pos, C.frost, 14, 10, { life: 0.5 }); }
+  shock(t) { if (!this.alive || this.boss) return; this.zapT = Math.max(this.zapT || 0, t); this.threat = 0; }
   constructor(type, pos, o = {}) {
     const T = this.T = TYPES[type]; this.type = type; this.id = uid++; this.pos = pos.clone(); this.vel = V(); this.r = T.r; this.h = T.h; this.rad = T.rad || 0.8; this.alive = true; this.elite = o.elite; const k = (o.hpK || 1) * G.diff.hp * (o.elite ? 3.2 : 1);
     this.hp = this.max = T.hp * k; this.dmg = T.dmg * (o.dmgK || 1) * (o.elite ? 1.2 : 1); this.spd = T.spd * G.diff.spd * (o.elite ? 1.12 : 1) * rand(0.94, 1.06); this.fly = T.fly; this.hit = {}; this.state = 'spawn'; this.t = 0; this.threat = 0; this.cd = rand(0.5, 1.8); if (type === 'courier') this.prio = 0.5; this.leapCd = rand(0.3, 1.2); this.orb = rand(6.28); this.orbS = pick([-1, 1]) * rand(0.5, 1.1); this.armor = T.armor ? 1 : 0; this.burn = this.chill = 0; this.stun = 0; this.floorY = 0; this.face = V(0, 0, 1); this.want = V(); this.showHp = 0; this.fade = 0;
@@ -25,9 +27,9 @@ export class Enemy {
   }
   // ---------- being hit ----------
   damage(dmg, o = {}) {
-    if (!this.alive) return; if (this.guard > 0) { dmg *= 0.15; this.hp -= dmg; G.ui.num(this.pos, dmg); return; } if (this.state === 'spawn') this.state = 'move'; if (o.special) this.grit = 0; else if (o.auto !== undefined) this.grit = (this.grit || 0) + (o.auto ? 1.7 : 1); let armored = this.armor > 0; if (armored) { dmg *= o.heavy ? 1 : 0.55; this.armor -= o.heavy ? 0.5 : 0.08; if (this.armor <= 0) { armored = false; this.armorT = 5; G.ui.pop('Armor broken', 'violet'); G.fx.burst(this.pos, C.violet, 26, 22); G.snd.play('big', 1.3); } }
-    this.hp -= dmg; this.showHp = 3; if (this.pup) this.pup.flash = o.heavy || o.special ? 0.75 : 0.5; else this.flash = 0.7; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit);
-    if (!armored || o.heavy) { const w = this.type === 'brute' ? 0.55 : 1; this.vel.copy(o.dir || UP).multiplyScalar((o.knock || 0) * w); this.vel.y = (o.up || 0) * w + Math.max(0, (o.dir?.y || 0) * 4); this.state = 'hurt'; this.t = 0; this.stun = o.heavy ? 0.75 : 0.5; this.threat = 0; this.tum = o.heavy ? 1 : 0; this.jug = 0.3; if (this.warnR) { this.warnR.t = 1; this.warnR.m.visible = false; this.warnR = null; } }
+    if (!this.alive) return; if (this.ice > 0) { dmg *= 1.3; if (o.heavy) { dmg *= 1.35; this.ice = 0; G.fx.burst(this.pos, C.frost, 34, 26, { life: 0.6, size: 0.2, grav: 30 }); G.snd.play('gate', 1.8); G.ui.pop('Shattered', 'hero'); } } if (this.guard > 0) { dmg *= 0.15; this.hp -= dmg; G.ui.num(this.pos, dmg); return; } if (this.state === 'spawn') this.state = 'move'; if (o.special) this.grit = 0; else if (o.auto !== undefined) this.grit = (this.grit || 0) + (o.auto ? 1.7 : 1); let armored = this.armor > 0; if (armored) { dmg *= o.heavy ? 1 : 0.55; this.armor -= o.heavy ? 0.5 : 0.08; if (this.armor <= 0) { armored = false; this.armorT = 5; G.ui.pop('Armor broken', 'violet'); G.fx.burst(this.pos, C.violet, 26, 22); G.snd.play('big', 1.3); } }
+    this.hp -= dmg; this.showHp = 3; if (this.pup) this.pup.flash = o.heavy ? 0.7 : 0.38; else this.flash = 0.7; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit);
+    if (!armored || o.heavy) { const w = this.type === 'brute' ? 0.55 : 1; this.vel.copy(o.dir || UP).multiplyScalar((o.knock || 0) * w); this.vel.y = (o.up || 0) * w + Math.max(0, (o.dir?.y || 0) * 4); this.fallT = 0; if (o.air && o.up > -20) { this.vel.multiplyScalar(0.3); this.vel.y = -3.5; this.fallT = 0.5; } this.state = 'hurt'; this.t = 0; this.stun = o.heavy ? 0.75 : 0.5; this.threat = 0; this.tum = o.heavy ? 1 : 0; this.jug = 0.3; if (this.warnR) { this.warnR.t = 1; this.warnR.m.visible = false; this.warnR = null; } }
     if (this.hp <= 0) { this.die(o); return; } if ((this.grit || 0) > (this.T.grit || 5) * (this.elite ? 0.8 : 1) && !this.fly && this.type !== 'courier' && this.type !== 'dummy') this.breakFree();
   }
   // Tired of being hit the same way: bursts out, shrugs off damage for a moment, then swings back.
@@ -41,6 +43,9 @@ export class Enemy {
     if (!this.alive) { this.vel.y -= 30 * dt; G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.spinA += dt * 13; this.pose(dt); return this.t < 0.55; }
     if (this.burn > 0) { this.burn -= dt; this.bt = (this.bt || 0) - dt; if (Math.random() < dt * 26) G.fx.spark(a.copy(this.pos).add(b.set(rand(-0.5, 0.5), rand(-1, 1), rand(-0.5, 0.5))), b.set(0, 7, 0), C.fire, 0.4, 0.2, 2); if (this.bt <= 0) { this.bt = 0.4; this.hp -= this.burnD; this.showHp = 2; G.ui.num(this.pos, this.burnD, false, 'fire'); if (this.hp <= 0) { this.die({}); return true; } } }
     if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0 && this.T.armor) this.armor = 1; }
+    if (this.ice > 0 || this.zapT > 0) { // held in place: frozen solid, or shaking with current
+      const z = this.zapT > 0; this.ice = Math.max(0, (this.ice || 0) - dt); this.zapT = Math.max(0, (this.zapT || 0) - dt); this.vel.x *= Math.exp(-5 * dt); this.vel.z *= Math.exp(-5 * dt); if (!this.fly) this.vel.y -= 30 * dt; else this.vel.y *= Math.exp(-5 * dt); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.floorY = G.city.floor(this.pos.x, this.pos.z, this.pos.y); if (z && Math.random() < dt * 22) G.fx.bolt(a.copy(this.pos).add(b.set(rand(-1, 1), rand(-1.2, 1.2), rand(-1, 1))), c.copy(this.pos).add(b.set(rand(-1.4, 1.4), rand(-1.4, 1.4), rand(-1.4, 1.4))), C.volt); if (z && this.pup) { this.pup.poke(a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)), 0.08); this.pup.set(POSES.star, 30); this.pup.step(dt); } this.state = 'hurt'; this.stun = 0.15; return true;
+    }
     const k = this.chill > 0 ? 0.45 : 1; if (this.chill > 0) { this.chill -= dt; if (Math.random() < dt * 14) G.fx.spark(a.copy(this.pos).add(b.set(rand(-0.6, 0.6), rand(-1, 1), rand(-0.6, 0.6))), b.set(0, 1, 0), C.frost, 0.5, 0.14, 1); }
     if (this.guard > 0) this.guard -= dt; const dd = dt * k; this.floorY = G.city.floor(this.pos.x, this.pos.z, this.pos.y);
     if (this.state === 'hurt') this.hurtState(dd); else if (this.type === 'drone') this.drone(dd); else if (this.type === 'courier') this.courier(dd); else this.fighter(dd);
@@ -49,7 +54,7 @@ export class Enemy {
     this.pose(dt); return true;
   }
   hurtState(dt) {
-    this.jug -= dt; this.stun -= dt; this.vel.y -= (this.jug > 0 ? 6 : this.fly ? 4 : 34) * dt; const s = this.vel.length(), k = Math.exp(-(this.fly ? 2.4 : 1.1) * dt); this.vel.x *= k; this.vel.z *= k; if (this.fly) this.vel.y *= k; G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.spinA += dt * 12 * (this.tum || 0); if (this.spiked && (this.hit.ground || this.pos.y - this.h < 0.2)) { this.spiked = false; a.copy(this.pos).y -= this.h - 0.1; G.fx.ring(a, 9, C.white, 0.35); G.fx.goo(a, this.gooC, 16, 20, null, 0.36); G.shake = Math.max(G.shake, 0.6); G.snd.play('big', 0.6); this.pup?.poke(UP, -0.9); this.vel.y = 17; G.player.blast(a, 7, G.player.st.dmg * 0.9, C.gold, this); this.damage(G.player.st.dmg * 0.8, { special: true, up: 15, heavy: true }); if (!this.alive) return; }
+    this.jug -= dt; this.stun -= dt; this.fallT -= dt; if (this.fallT > 0 && this.vel.y < -15) this.vel.y = -15; this.vel.y -= (this.fallT > 0 ? 24 : this.jug > 0 ? 6 : this.fly ? 4 : 34) * dt; const s = this.vel.length(), k = Math.exp(-(this.fly ? 2.4 : 1.1) * dt); this.vel.x *= k; this.vel.z *= k; if (this.fly) this.vel.y *= k; G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.spinA += dt * 12 * (this.tum || 0); if (this.spiked && (this.hit.ground || this.pos.y - this.h < 0.2)) { this.spiked = false; a.copy(this.pos).y -= this.h - 0.1; G.fx.ring(a, 9, C.white, 0.35); G.fx.goo(a, this.gooC, 16, 20, null, 0.36); G.shake = Math.max(G.shake, 0.6); G.snd.play('big', 0.6); this.pup?.poke(UP, -0.9); this.vel.y = 17; G.player.blast(a, 7, G.player.st.dmg * 0.9, C.gold, this); this.damage(G.player.st.dmg * 0.8, { special: true, up: 15, heavy: true }); if (!this.alive) return; }
     if (this.hit.wall && this.hit.impact > 19 && !this.splat) { this.splat = 0.8; G.fx.ring(a.copy(this.pos).add(b.set(-this.hit.nx, 0, -this.hit.nz).multiplyScalar(this.r)), 5, C.white, 0.35, b.set(this.hit.nx, 0, this.hit.nz)); G.shake = Math.max(G.shake, 0.4); G.snd.play('big', 1.2); this.damage(G.player.st.dmg * 1.4, { dir: b.set(this.hit.nx, 0, this.hit.nz), knock: 5, up: 7 }); G.ui.pop('Wall slam', 'hero'); if (!this.alive) return; } if (this.splat) this.splat = Math.max(0, this.splat - dt);
     if (this.stun <= 0 && (this.hit.ground || this.fly || s < 4 || this.stun < -1.2)) { this.state = 'move'; this.t = 0; this.cd = Math.max(this.cd, rand(0.5, 1.1)); this.spinA = 0; this.tum = 0; }
   }
@@ -118,7 +123,7 @@ export class Enemy {
 
   // ---------- drawing ----------
   pose(dt) {
-    const p = this.pup; if (!p) return; const v = this.vel, hs = hlen(v); let k = 14; c.copy(UP); d.copy(this.face).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, 1); p.spin = p.flip = p.tw = 0;
+    const p = this.pup; if (!p) return; p.floor = this.alive && !this.look.boardOn && this.hit.ground && (this.state === 'windup' || (this.state === 'break') || (hlen(this.vel) < 4 && this.state !== 'hurt')) ? this.floorY : null; const v = this.vel, hs = hlen(v); let k = 14; c.copy(UP); d.copy(this.face).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, 1); p.spin = p.flip = p.tw = 0;
     if (!this.alive) { p.set(POSES.hurt, 14); p.flip = -this.spinA; } else switch (this.state) {
       case 'hurt': p.set(POSES.hurt, 30); d.set(-v.x, 0, -v.z); if (d.lengthSq() < 1) d.copy(this.face); if (this.tum) p.flip = -this.spinA; break;
       case 'break': p.set(POSES.star, 30); break;
@@ -130,7 +135,7 @@ export class Enemy {
     p.aim(d, c, k, dt); p.step(dt);
   }
   draw(B) {
-    const fx = G.fx, p = this.pos; if (this.pup) { const s = this.pup.scale; m.copy(p); if (this.climb) m.addScaledVector(this.cn, -this.r + LEG * s); else m.y += -this.h + LEG * s + (this.look.boardOn ? 0.16 : 0);  this.pup.draw(B, m); }
+    const fx = G.fx, p = this.pos; if (this.pup) { const s = this.pup.scale; m.copy(p); if (this.climb) m.addScaledVector(this.cn, -this.r + LEG * s); else m.y += -this.h + LEG * s + (this.look.boardOn ? 0.16 : 0);  const L = this.pup.look; if (this.ice > 0) this.pup.look = { ...L, col: ICE, col2: ICE2, glow: ICE, out: ICE3 }; this.pup.draw(B, m); this.pup.look = L; if (this.ice > 0) { G.fx.glow(this.pos, 2.6, C.frost, 0.35); } }
     else drawDrone(B, this);
     if (!this.alive) return; const col = this.look.out; T_.setRGB(col[0], col[1], col[2]);
     if (this.state === 'windup') { const u = this.t / this.wT; fx.glow(a.copy(p).setY(p.y + this.h + 1.4), 0.5 + 0.15 * Math.sin(G.time * 30), C.red, 1, 3, true, 0.024); fx.glow(p, 3 + 3 * u, C.red, 0.5 * u); }
@@ -139,7 +144,7 @@ export class Enemy {
     if (this.showHp > 0 && !this.boss) hpBar(p, this.h + 0.75, this.elite || this.type === 'brute' ? 1.6 : 0.95, this.hp / this.max, this.armor > 0 ? C.violet : C.red);
   }
 }
-const T_ = new C.red.constructor(), BK = new C.red.constructor(0x331118);
+const ICE = [0.62, 0.86, 1, 0], ICE2 = [0.3, 0.6, 0.85, 0], ICE3 = [0.6, 0.95, 1, 1.6], T_ = new C.red.constructor(), BK = new C.red.constructor(0x331118);
 function hpBar(p, y, w, k, col) { const r = b.set(1, 0, 0).applyQuaternion(G.cam.c.quaternion); a.copy(p).setY(p.y + y); c.copy(a).addScaledVector(r, -w); d.copy(a).addScaledVector(r, w); G.fx.line(c, d, 0.1, BK, 1, 1); d.copy(c).addScaledVector(r, 2 * w * clamp(k, 0, 1)); if (k > 0) G.fx.line(c, d, 0.1, col, 1, 1); }
 
 const mm = new THREE.Matrix4(), mq = new THREE.Quaternion(), ms = V(), q2 = new THREE.Quaternion(), YY = V(0, 1, 0), m4 = new THREE.Matrix4();
@@ -154,12 +159,15 @@ function drawDrone(B, e) {
 export function shoot(p, dir, sp, dmg, from, o = {}) { G.orbs.push({ pos: p.clone(), vel: dir.clone().normalize().multiplyScalar(sp), t: o.t || 2.2, dmg, from, r: o.r || 0.55, home: o.home || 0, col: o.col || C.orange }); G.snd.play('orb'); }
 export function updateOrbs(dt) {
   const P = G.player; for (let i = G.orbs.length - 1; i >= 0; i--) {
-    const o = G.orbs[i]; if (!o) continue; o.t -= dt; if (o.home && !o.mine) { a.subVectors(P.pos, o.pos).normalize().multiplyScalar(o.vel.length()); dampV(o.vel, a, o.home, dt); } b.copy(o.pos); o.pos.addScaledVector(o.vel, dt); let dead = o.t <= 0;
-    if (G.city.hit(o.pos.x - 0.2, o.pos.y - 0.2, o.pos.z - 0.2, o.pos.x + 0.2, o.pos.y + 0.2, o.pos.z + 0.2) || o.pos.y < 0) dead = true;
-    if (o.mine) { for (const e of G.enemies) if (e.alive && !e.hidden && !o.hit?.has(e) && e.pos.distanceTo(o.pos) < e.rad + (o.blade ? 2.2 : 1.2)) { e.damage(o.dmg, { dir: a.copy(o.vel).normalize(), knock: 12, up: 4 }); G.fx.burst(o.pos, o.col, 10, 16); if (o.blade) o.hit.add(e); else dead = true; } }
+    const o = G.orbs[i]; if (!o) continue; o.t -= dt; if (o.home && !o.mine) { a.subVectors(P.pos, o.pos).normalize().multiplyScalar(o.vel.length()); dampV(o.vel, a, o.home, dt); } b.copy(o.pos); o.pos.addScaledVector(o.vel, dt); let dead = o.t <= 0; if (o.seek?.alive && !o.seek.hidden && !o.hit.has(o.seek)) { a.subVectors(o.seek.pos, o.pos).normalize().multiplyScalar(o.vel.length()); dampV(o.vel, a, 9, dt); } G.fx.lamp(o.pos, o.col, o.crest ? 9 : o.mine ? 2 : 2.6, o.crest ? 24 : 11);
+    if (!o.ghost && G.city.hit(o.pos.x - 0.2, o.pos.y - 0.2, o.pos.z - 0.2, o.pos.x + 0.2, o.pos.y + 0.2, o.pos.z + 0.2) || o.pos.y < 0) dead = true;
+    if (o.mine) { for (const e of G.enemies) if (e.alive && !e.hidden && !o.hit?.has(e) && e.pos.distanceTo(o.pos) < e.rad + (o.crest ? o.crest + 0.6 : o.blade ? 2.2 : 1.4)) { e.damage(o.dmg, { dir: a.copy(o.vel).normalize(), knock: o.crest ? 36 : 12, up: o.crest ? 10 : 4, heavy: !!o.crest, special: o.pow }); if (o.pow) P.element(e, o.dmg, true); if (o.crest) { G.stop = Math.max(G.stop, 0.05); G.snd.play('big', 1.2); } G.fx.burst(o.pos, o.col, 10, 16); if (o.blade) o.hit.add(e); else dead = true; } }
     else { const D = o.pos.distanceTo(P.pos); if (P.state === 'dodging' && D < 11) { a.subVectors(o.pos, P.pos).normalize(); o.vel.addScaledVector(a, 160 * dt); o.home = 0; } else if (D < 3.6 && ['strike', 'swipe', 'slam', 'blitz'].includes(P.state)) { o.mine = true; o.hit = new Set(); o.t = 1.4; o.dmg = P.st.dmg * 2.2; const e = o.from?.alive ? o.from : null; o.vel.copy(e ? a.subVectors(e.pos, o.pos).normalize() : P.atk).multiplyScalar(95); o.col = C.hero; G.ui.pop('Returned!', 'hero'); G.snd.play('perfect'); G.fx.ring(o.pos, 3, C.hero, 0.3); P.addStyle(0.2, 'ret'); } else if (D < o.r + 1.15) { P.hurt(o.dmg, b); dead = true; } }
     if (G.orbs[i] !== o) continue; // the stage ended on this hit and cleared the air
-    if (o.blade) { a.crossVectors(o.vel, UP).normalize(); c.copy(o.pos).addScaledVector(a, 2.1); d.copy(o.pos).addScaledVector(a, -2.1); m.copy(o.pos).addScaledVector(o.vel, 0.014); G.fx.line(c, m, 0.24, o.col, 1); G.fx.line(m, d, 0.24, o.col, 1); }
+    if (o.crest) { // a crescent of light, wide as a car
+      const R = o.crest, n = 16; a.crossVectors(o.vel, UP).normalize(); d.crossVectors(a, o.vel).normalize(); const cr = Math.cos(o.roll), sr = Math.sin(o.roll), f = Math.min(1, o.t * 4); m.copy(o.vel).normalize(); let pv = null; for (let k = 0; k <= n; k++) { const u = k / n * 2 - 1, an = u * 1.25, x = Math.sin(an) * R, z = (Math.cos(an) - 1) * R * 0.95; const pt = V().copy(o.pos).addScaledVector(a, x * cr).addScaledVector(d, x * sr).addScaledVector(m, z + 0.8); if (pv) { const w = 0.62 * (1 - u * u * 0.92); G.fx.line(pv, pt, w, o.col, f * 0.75); G.fx.line(pv, pt, w * 0.2, C.white, f * 0.8); } pv = pt; } if (Math.random() < 0.8) G.fx.spark(b.copy(o.pos).addScaledVector(a, rand(-R, R) * 0.8), c.copy(o.vel).multiplyScalar(-0.1), o.col, 0.4, 0.2, 2);
+    } else if (o.dart) { c.copy(o.vel).normalize(); G.fx.line(m.copy(o.pos).addScaledVector(c, -1.5), d.copy(o.pos).addScaledVector(c, 0.7), 0.13, o.col, 1); G.fx.line(o.pos, d, 0.07, C.white, 1); }
+    else if (o.blade) { a.crossVectors(o.vel, UP).normalize(); c.copy(o.pos).addScaledVector(a, 2.1); d.copy(o.pos).addScaledVector(a, -2.1); m.copy(o.pos).addScaledVector(o.vel, 0.014); G.fx.line(c, m, 0.24, o.col, 1); G.fx.line(m, d, 0.24, o.col, 1); }
     else { G.fx.glow(o.pos, o.r * 4.2, o.col, 0.9); G.fx.glow(o.pos, o.r * 1.8, C.white, 1); if (Math.random() < 0.6) G.fx.spark(o.pos, a.copy(o.vel).multiplyScalar(0.1), o.col, 0.35, 0.2, 2); }
     if (dead) { G.fx.burst(o.pos, o.col, 8, 12, { life: 0.3 }); G.orbs.splice(i, 1); }
   }

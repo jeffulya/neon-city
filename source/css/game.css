@@ -42,7 +42,7 @@ button:focus-visible{outline:3px solid var(--hero);outline-offset:3px}
 .tb svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.tb span{font-size:14px;line-height:1}
 .tb.big{width:88px;height:88px}.tb.big svg{width:34px;height:34px}.tb.on{background:#ffffff66;transform:scale(.93)}
 #tJ{right:18px;bottom:20px;border-color:var(--hero);color:var(--hero)}#tJ.on{background:#5ff2ff60}#tJ.win{border-color:var(--gold);color:#07102a;background:var(--gold)}#tA{right:116px;bottom:34px;border-color:var(--pink);color:#ff8ab4}#tA.on{background:#ff2f7e80}#tU{right:28px;bottom:118px;width:72px;height:72px;border-color:#fff;background:#ffffff2e}#tD{right:112px;bottom:132px;width:66px;height:66px}#tH{right:190px;bottom:112px;width:66px;height:66px}#tV{right:208px;bottom:28px;width:74px;height:74px;border-color:var(--violet);color:#dcc4ff;background:#7a3cff38}#tV.on{background:#b46bff80}
-#tO{right:288px;bottom:30px;border-color:var(--gold);color:var(--gold);opacity:0;transform:scale(.4);transition:.2s}#tO.up{opacity:1;transform:none;background:#ffd23f40}
+#tO{right:292px;bottom:28px;border-color:var(--gold);color:var(--gold);opacity:0;transform:scale(.4);transition:.2s}#tO.up{opacity:1;transform:none;background:#ffd23f40}
 body:not([data-dev=touch]) #touch{display:none}
 /* ---- menus ---- */
 #scr{position:absolute;inset:0;overflow:auto;touch-action:pan-x pan-y;display:grid;background:#0807208c}#scr:empty{display:none}#scr.clear{background:linear-gradient(90deg,#080720e0,#08072066 48%,#08072000)}
@@ -77,3 +77,12 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hero);margin:0;touch
 #boosts i{position:absolute;left:0;bottom:0;height:4px;background:var(--k)}
 .red{color:#ff6a5a}.green{color:var(--green)}
 .combos{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;font-size:18px;font-weight:500;margin:8px 0}.combos b{color:var(--gold)}
+
+/* powers: a ring that refills as they recharge */
+.pw{--c:1;border:0;background:conic-gradient(#ffe05a calc(var(--c)*360deg),#ffffff2e 0) border-box;color:#ffe9a0}.pw::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#14102ed8;z-index:-1}.pw{isolation:isolate}.pw span{font-size:13px;max-width:52px;text-align:center;line-height:.95}.pw.cd{color:#ffffff80}.pw.on::before,.pw.chg::before{background:#8a6a10}.pw svg{width:24px;height:24px}
+#tP1{right:278px;bottom:104px;width:64px;height:64px}#tP2{right:196px;bottom:186px;width:64px;height:64px}
+#pws{position:absolute;right:26px;bottom:20px;display:flex;gap:14px}body[data-dev=touch] #pws{display:none}
+#pws div{position:relative;min-width:128px;padding:7px 14px 11px;background:#0b0a24c0;border-radius:6px;font-size:18px;overflow:hidden}#pws b{color:#ffe05a;margin-right:8px}#pws i{position:absolute;left:0;bottom:0;height:5px;width:100%;transform-origin:0 50%;background:#ffe05a}#pws .cd{color:#ffffff90}
+/* next turn on ring courses */
+#nav{position:absolute;left:50%;top:98px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:4px 14px;border-radius:12px;background:#06251ac0;color:var(--green)}
+#nav svg{width:46px;height:46px}#nav path{fill:none;stroke:currentColor;stroke-width:6.500;stroke-linecap:round;stroke-linejoin:round}#nav b{font-size:27px;min-width:56px;font-variant-numeric:tabular-nums}#nav .n2{width:26px;height:26px;opacity:.75}#nav.turn{background:#3a2c00d8;color:var(--gold)}#nav.turn svg:first-child{animation:nv .35s infinite alternate}@keyframes nv{to{transform:scale(1.18)}}

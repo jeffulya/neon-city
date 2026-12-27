@@ -1,14 +1,14 @@
 // Random city: layout, collision, ray casting and the single-draw-call city renderer.
 import { V, G, rng, clamp } from './util.js';
-import { drawCity } from './cityview.js';
+import { drawCity, driveCars } from './cityview.js';
 
 export const PITCH = 64, LOT = 40, STREET = 24;
 const CELL = 32, LIMIT = { kind: 9, y0: 0, y1: 600 };
 
 export const THEMES = {
-  neon:   { top: 0x03040f, hor: 0x2c2468, fog: 0x141638, base: 0x39415e, roof: 0x232942, trimA: 0x2f8bff, trimB: 0xd23cff, winA: 0xffc078, winB: 0x9fcaff, ground: 0x14161f, sun: 0xdfe4ff, light: 0, sunC: 0x7088d8, skyC: 0x131a44, gndC: 0x231238, ex: 1.35 },
-  acid:   { top: 0x020a10, hor: 0x125058, fog: 0x0a2a33, base: 0x33474c, roof: 0x1c2f33, trimA: 0x1fe0b8, trimB: 0x3a8dff, winA: 0xffcf8a, winB: 0xb0fff0, ground: 0x10181a, sun: 0xdffff6, light: 0, sunC: 0x66b8b8, skyC: 0x0c2c38, gndC: 0x10262a, ex: 1.35 },
-  royal:  { top: 0x08030f, hor: 0x6a2050, fog: 0x2c1034, base: 0x4a3c56, roof: 0x2c2036, trimA: 0xff4a9a, trimB: 0x8a6cff, winA: 0xffb06a, winB: 0xffd0e4, ground: 0x18121c, sun: 0xffe0ee, light: 0, sunC: 0xb080c8, skyC: 0x24123c, gndC: 0x341428, ex: 1.35 },
+  neon:   { top: 0x03040f, hor: 0x2a2a56, fog: 0x161a30, base: 0x4a4e5a, roof: 0x2a2d38, trimA: 0x2f8bff, trimB: 0xd23cff, winA: 0xffc078, winB: 0x9fcaff, ground: 0x14161f, sun: 0xdfe4ff, light: 0, sunC: 0x8494c0, skyC: 0x18213c, gndC: 0x2a1a20, ex: 1.35 },
+  acid:   { top: 0x020a10, hor: 0x1c464c, fog: 0x10262c, base: 0x474e50, roof: 0x262e30, trimA: 0x1fe0b8, trimB: 0x3a8dff, winA: 0xffcf8a, winB: 0xb0fff0, ground: 0x10181a, sun: 0xdffff6, light: 0, sunC: 0x86b0b0, skyC: 0x12282f, gndC: 0x1e2220, ex: 1.35 },
+  royal:  { top: 0x08030f, hor: 0x5e2c44, fog: 0x2a1628, base: 0x544a50, roof: 0x302a30, trimA: 0xff4a9a, trimB: 0x8a6cff, winA: 0xffb06a, winB: 0xffd0e4, ground: 0x18121c, sun: 0xffe0ee, light: 0, sunC: 0xb294b4, skyC: 0x231830, gndC: 0x341c20, ex: 1.35 },
   sunset: { top: 0x2a3a7a, hor: 0xff9058, fog: 0xc07068, base: 0x6a5668, roof: 0x5a4860, trimA: 0xffb46a, trimB: 0xff7a7a, winA: 0xffd090, winB: 0xffb070, ground: 0x2c2430, sun: 0xffe6b0, light: 0.45, sunC: 0xffa060, skyC: 0x5a5a98, gndC: 0x4a2c3c, ex: 0.95 },
   day:    { top: 0x2a6ac8, hor: 0xc4dcf0, fog: 0xa8c4dc, base: 0xb8bec8, roof: 0x9aa4b0, trimA: 0xffffff, trimB: 0xe8f0ff, winA: 0x5a7ea0, winB: 0x6a8eb0, ground: 0x565c64, sun: 0xffffff, light: 1, sunC: 0xfff0d8, skyC: 0x6a98cc, gndC: 0x6a6a68, ex: 0.72 },
 };
@@ -18,7 +18,7 @@ export class City {
     this.seed = seed;
     this.n = opt.n || 9;
     this.theme = THEMES[opt.theme] || THEMES.neon;
-    this.arena = opt.arena || 0;
+    this.arena = opt.arena || 0; this.rain = opt.rain;
     this.half = (this.n * PITCH) / 2;
     this.boxes = []; this.deco = [];
     this.grid = new Map();
@@ -188,7 +188,7 @@ export class City {
   rail(p, reach) { for (const R of this.rails) { const s = R.ax ? p.x : p.z, c = R.ax ? p.z : p.x; if (Math.abs(c - R.c) > reach || s < R.a || s > R.b) continue; const t = (s - R.a) / (R.b - R.a), y = R.h - Math.sin(t * Math.PI) * 2.6; if (Math.abs(p.y - y) < reach) { this.rt = t; return R; } } return null; }
 
   mesh() { drawCity(this); }
-  update(cam, hero) { if ((this.sN = (this.sN || 0) - 1) < 0) { this.sN = 40; this.sort(cam); } this.U.uTime.value = G.time % 3600; this.U.uCam.value.copy(cam); this.U.uHero.value.copy(hero); }
+  update(cam, hero) { if ((this.sN = (this.sN || 0) - 1) < 0) { this.sN = 40; this.sort(cam); } this.U.uTime.value = G.time % 3600; this.U.uCam.value.copy(cam); this.U.uHero.value.copy(hero); driveCars(this, cam, G.time % 3600, G.fx); }
   // Nearest buildings are drawn first, so hidden ones cost almost nothing.
   sort(cam) {
     for (const g of this.geos) { const L = g.list; for (const b of L) b.d = Math.max(b.x0 - cam.x, 0, cam.x - b.x1) ** 2 + Math.max(b.z0 - cam.z, 0, cam.z - b.z1) ** 2; L.sort((a, b) => a.d - b.d); const P = g.attributes.aPos, S = g.attributes.aSize, I = g.attributes.aInfo; L.forEach((b, i) => { P.setXYZ(i, b.x0, b.y0, b.z0); S.setXYZ(i, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0); I.setXYZW(i, b.seed, b.mix, b.kind, b.rad ?? -1); }); P.needsUpdate = S.needsUpdate = I.needsUpdate = true; }

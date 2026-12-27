@@ -79,7 +79,16 @@ function sculpt(prims, bind, cell) {
 }
 
 // Shared light: moonlight, sky and street glow, and a soft reflection of the city around you.
-export const LIGHT = `uniform vec3 uSunD,uSunC,uSkyC,uGndC,uHorC;
+export const NLT = 6;
+export const LU = { uLP: { value: Array.from({ length: NLT }, () => new THREE.Vector4(0, -999, 0, 1)) }, uLC: { value: Array.from({ length: NLT }, () => new THREE.Vector3()) }, uShT: { value: null }, uShM: { value: new THREE.Matrix4() }, uShK: { value: 0 } };
+export const LIGHT = `precision highp sampler2D;uniform vec3 uSunD,uSunC,uSkyC,uGndC,uHorC;uniform vec4 uLP[${NLT}];uniform vec3 uLC[${NLT}];uniform sampler2D uShT;uniform mat4 uShM;uniform float uShK;
+  // Light from fights, powers and the hero falls on whatever is close by.
+  vec3 pts(vec3 P,vec3 N){vec3 s=vec3(0.);for(int i=0;i<${NLT};i++){vec3 L=uLP[i].xyz-P;float d2=dot(L,L),r=uLP[i].w;if(d2<r*r){float d=sqrt(d2),a=1.-d/r;s+=uLC[i]*a*a*(.25+.75*max(0.,dot(N,L)/(d+.05)))/(1.+d2*.05);}}return s;}
+  // Characters throw a shadow from the lamps and sky above. It is sharp at the feet and softens with distance.
+  float shade(vec3 P){if(uShK<.01)return 1.;vec3 q=(uShM*vec4(P,1.)).xyz;if(abs(q.x-.5)>.49||abs(q.y-.5)>.49||q.z>1.||q.z<0.)return 1.;float n=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*6.283,s=0.,m=0.;
+    for(int i=0;i<4;i++){float a=n+float(i)*1.571;float z=texture2D(uShT,q.xy+vec2(cos(a),sin(a))*.006).r;m=max(m,step(z,q.z-.0006)*(q.z-z));}float g=clamp(m*90.,0.,26.);if(m<=0.&&texture2D(uShT,q.xy).r>q.z-.0006)return 1.;
+    float rad=.0007+g*.00034;for(int i=0;i<9;i++){float a=n+float(i)*2.4,r=sqrt((float(i)+.5)/9.);float z=texture2D(uShT,q.xy+vec2(cos(a),sin(a))*r*rad).r;s+=step(z,q.z-.0006);}
+    float e=smoothstep(.5,.4,max(abs(q.x-.5),abs(q.y-.5)));return 1.-s/9.*e*uShK*(1.-smoothstep(9.,24.,g));}
   vec3 env(vec3 r){float y=r.y;vec3 c=mix(uHorC,uSkyC,smoothstep(0.,.75,y));c=mix(uGndC,c,smoothstep(-.35,.06,y));float b=sin(atan(r.z,r.x)*9.)*.5+.5;c+=uHorC*.9*b*b*exp(-abs(y-.04)*9.);return c+uSunC*pow(max(dot(r,uSunD),0.),90.)*3.;}
   vec3 lit(vec3 alb,vec3 N,vec3 E,float gloss,float metal){float l=dot(N,uSunD);float d=smoothstep(-.35,1.,l);vec3 a=mix(uGndC,uSkyC*1.1+uHorC*.35,N.y*.5+.5);a=mix(vec3(dot(a,vec3(.4))),a,.55)+.035;
     float f=pow(clamp(1.-dot(N,E),0.,1.),4.);vec3 h=normalize(uSunD+E);float s=pow(max(dot(N,h),0.),mix(14.,130.,gloss))*mix(.25,1.6,gloss)*step(0.,l);
@@ -100,9 +109,10 @@ export class Bodies {
   constructor(scene, bindOf, U) {
     this.data = new Float32Array(ROW * MAX * 4); this.tex = new THREE.DataTexture(this.data, ROW, MAX, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; this.U = U; this.parts = {};
     this.inv = {};
-    const mk = (k, o, uni) => new THREE.ShaderMaterial({ ...o, uniforms: { ...U, uB: { value: this.tex }, uRow: uni, uHeadY: { value: 0 } }, vertexShader: VERT });
+    const mk = (k, o, uni) => new THREE.ShaderMaterial({ ...o, uniforms: { ...U, ...LU, uB: { value: this.tex }, uRow: uni, uHeadY: { value: 0 } }, vertexShader: VERT });
     for (const k in DIMS) {
       const bind = bindOf(k); this.inv[k] = bind.map((m) => m.clone().invert()); const g = sculpt(shapes(DIMS[k]), bind, DIMS[k].cell), row = { value: 0 }, row2 = { value: 0 }, hy = new THREE.Vector3().setFromMatrixPosition(bind[2]).y;
+      this.sh ||= new THREE.Scene(); { const s = new THREE.Mesh(g, mk(k, { side: THREE.DoubleSide, fragmentShader: `${VARY}void main(){if(c3.a<.5)discard;gl_FragColor=vec4(1.);}` }, row)); s.frustumCulled = false; this.sh.add(s); (this.shp ||= {})[k] = s; }
       const body = new THREE.Mesh(g, mk(k, { alphaToCoverage: true, fragmentShader: `${VARY}${LIGHT}${NOISE}uniform float uHeadY,uTime;
         float ln(float d,float w){float f=fwidth(d)+.0004;return 1.-smoothstep(w-f*.5,w+f,abs(d));}
         float st(float d){float f=fwidth(d)+.0004;return smoothstep(-f,f,d);}
@@ -113,7 +123,7 @@ export class Bodies {
           float run=max(arm,leg);float wave=pow(.5+.5*sin(s*7.-uTime*6.+ax*3.),7.)*run*smoothstep(0.,.3,s);float vein=tor*exp(-abs(ax-.012-.05*sin(p.y*16.+uTime*2.))*60.)*st(p.z)*smoothstep(-.05,.1,p.y)*smoothstep(.52,.36,p.y);
           vec3 h=vec3(p.x,p.y-uHeadY,p.z);float ey=h.y-.128-ax*.42;float eye=hd*smoothstep(.006,-.004,length(vec2((ax-.046)/1.75,ey))-.0175)*st(h.z-.02);
           vec3 alb=mix(c0.rgb,c1.rgb,dk);float nv=max(dot(N,E),0.);
-          vec3 c=lit(alb,N,E,.86,.05);
+          float sh=mix(1.,shade(vP+N*.07),.75);vec3 c=lit(alb,N,E,.86,.05)*(.35+.65*sh);{vec3 q=pts(vP,N);c+=(alb*.8+.05)*q/(1.+.25*max(q.r,max(q.g,q.b)));}
           float thin=pow(1.-nv,1.6);c+=c2.rgb*(.05+.30*thin)*mix(.6,1.,dk)*.55;           // light glowing through the edges, like gel
           vec3 H=normalize(uSunD+E);c+=vec3(.9,.95,1.)*pow(max(dot(N,H),0.),240.)*1.8;    // wet highlight
           float top=pow(max(dot(N,normalize(vec3(-.35,.9,.2)+E*.6)),0.),60.);c+=vec3(.55,.65,.8)*top*.5;
@@ -139,7 +149,7 @@ export class Bodies {
     const q = NB * 12; r.set([o.a[0], o.a[1], o.a[2], o.lines ?? 1, o.b[0], o.b[1], o.b[2], o.add || 0, o.glow[0], o.glow[1], o.glow[2], o.flash || 0, o.rim[0], o.rim[1], o.rim[2], o.fade ?? 1], q); (o.ghost ? this.parts[k].ghosts : this.parts[k].list).push(r);
   }
   end() {
-    let n = 0; for (const k in this.parts) { const p = this.parts[k]; p.row.value = n; for (const r of p.list) this.data.set(r, n++ * ROW * 4); p.g.instanceCount = p.list.length; p.body.visible = p.list.length > 0; if (p.xr) p.xr.visible = p.body.visible; if (p.gh) { p.row2.value = n; for (const r of p.ghosts) this.data.set(r, n++ * ROW * 4); p.g2.instanceCount = p.ghosts.length; p.gh.visible = p.ghosts.length > 0; } } if (n) this.tex.needsUpdate = true;
+    let n = 0; for (const k in this.parts) { const p = this.parts[k]; p.row.value = n; for (const r of p.list) this.data.set(r, n++ * ROW * 4); p.g.instanceCount = p.list.length; p.body.visible = p.list.length > 0; this.shp[k].visible = p.body.visible; if (p.xr) p.xr.visible = p.body.visible; if (p.gh) { p.row2.value = n; for (const r of p.ghosts) this.data.set(r, n++ * ROW * 4); p.g2.instanceCount = p.ghosts.length; p.gh.visible = p.ghosts.length > 0; } } if (n) this.tex.needsUpdate = true;
   }
 }
 const M = new THREE.Matrix4();

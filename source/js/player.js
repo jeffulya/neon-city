@@ -1,21 +1,22 @@
 // The hero: running, wall-running, swinging, dashing, and every attack.
 import { V, G, clamp, damp, dampV, hlen, rand, pick } from './util.js';
-import { Puppet, POSES, MOVES, FINISH, LAUNCH, SLAM, SPIKE, rgb, LEG } from './puppets.js';
+import { Puppet, POSES, MOVES, FINISH, LAUNCH, SLAM, SPIKE, AIR, AIRFIN, rgb, LEG } from './puppets.js';
 import { C } from './fx.js';
+import { Powers } from './powers.js';
 import { stats } from './upgrades.js';
 
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), e = V(), w = V();
-const GRAV = 38, METHOD = { air: 'air_', strike: 'strikeState' };
+const GRAV = 38, METHOD = { air: 'air_', strike: 'strikeState', power: 'power_' };
 export const LOOK = () => ({ body: 'hero', scale: 1.34, col: rgb(0xdfe8ff), col2: rgb(0x141a3a), glow: rgb(0x3fe4ff), out: rgb(0x38c8ff, 0.9), add: 0.012 });
 
-export class Player {
+export class Player extends Powers {
   constructor(run) {
-    this.run = run; this.pos = V(0, 3, 0); this.vel = V(); this.r = 0.7; this.h = 1.25; this.hit = {}; this.pup = new Puppet(LOOK()); this.wish = V(); this.face = V(0, 0, 1);
+    super(); this.run = run; this.pos = V(0, 3, 0); this.vel = V(); this.r = 0.7; this.h = 1.25; this.hit = {}; this.pup = new Puppet(LOOK()); this.wish = V(); this.face = V(0, 0, 1);
     this.sw = { A: V(), vis: V(), L: 20, t: 0 }; this.wn = V(); this.dashD = V(); this.atk = V(0, 0, 1); this.trail = []; this.refresh(); this.spawn(V(0, 3, 0));
   }
   refresh() { queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, len: l.len + this.st.len * 0.28, wide: l.wide * (1 + this.st.len * 0.12), col: this.st.fire ? rgb(0xff8a3a, 0.9) : this.st.frost ? rgb(0xaef4ff, 0.9) : this.st.volt ? rgb(0x9fb8ff, 0.9) : rgb(0xd6fbff, 0.85) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
   spawn(p, face) {
-    this.pos.copy(p); this.vel.set(0, 0, 0); if (face) this.face.copy(face); this.state = 'air'; this.t = 0; this.lines = this.st.lines; this.dashes = this.st.dashes; this.hops = this.st.hops; this.dashT = 0; this.dashCd = 0; this.inv = 0; this.perf = 0; this.buf = {}; this.target = null; this.soft = null; this.ci = 0; this.saved = 0; this.wait = 0; this.heavyCd = 0; this.coy = 0; this.relT = 9; this.sling = false; this.airSw = 0; this.counterT = 0; this.style = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.lastMove = ''; this.stepT = 0; this.dead = false; this.hurtT = -9; this.driveT = 0; this.trail.length = 0; this.air = 0; this.boost = { rage: 0, haste: 0, shield: 0 }; this.dodgeCd = 0; this.dashHit = 0; this.guide = null; this.grindCd = 0; this.glide = false; this.slamHit = 0; this.engage = 0; this.auto = false;
+    this.pos.copy(p); this.vel.set(0, 0, 0); if (face) this.face.copy(face); this.state = 'air'; this.t = 0; this.lines = this.st.lines; this.dashes = this.st.dashes; this.hops = this.st.hops; this.dashT = 0; this.dashCd = 0; this.inv = 0; this.perf = 0; this.buf = {}; this.target = null; this.soft = null; this.ci = 0; this.saved = 0; this.wait = 0; this.heavyCd = 0; this.coy = 0; this.relT = 9; this.sling = false; this.airSw = 0; this.counterT = 0; this.style = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.lastMove = ''; this.stepT = 0; this.dead = false; this.hurtT = -9; this.driveT = 0; this.trail.length = 0; this.air = 0; this.boost = { rage: 0, haste: 0, shield: 0 }; this.dodgeCd = 0; this.dashHit = 0; this.guide = null; this.grindCd = 0; this.glide = false; this.slamHit = 0; this.engage = 0; this.auto = false; this.resetPowers(); this.airS = false; this.airN = 0; this.tapS = -9;
   }
   get speedK() { return (this.driveT > 0 ? 1.28 : 1) * (this.boost.haste > 0 ? 1.3 : 1); }
 
@@ -25,7 +26,8 @@ export class Player {
     // buffered buttons, so an early press still counts
     for (const k of ['jump', 'attack', 'heavy', 'dash', 'swing', 'dodge']) { if (inp.take(k)) this.buf[k] = k === 'attack' ? 0.28 : 0.16; else if (this.buf[k] > 0) this.buf[k] -= dt; }
     const cf = G.cam.flat(a), cr = b.set(-cf.z, 0, cf.x); this.wish.set(0, 0, 0).addScaledVector(cf, inp.my).addScaledVector(cr, inp.mx); this.mag = Math.min(1, this.wish.length()); if (this.mag > 0.01) this.wish.normalize();
-    this.held = inp.hold.swing; this.heldJ = inp.hold.jump; this.heldG = inp.hold.glide; this.heldA = inp.hold.attack;
+    this.held = inp.hold.swing; this.heldJ = inp.hold.jump; this.heldG = inp.hold.glide; this.heldA = inp.hold.attack; this.powerInput(dt, inp);
+    if (this.buf.swing > 0.159) { if (G.real - this.tapS < 0.32) { this.buf.pull = 0.18; this.buf.swing = 0; this.tapS = -9; } else this.tapS = G.real; } else if (this.buf.pull > 0) this.buf.pull -= dt;
     this.t += dt; this.relT += dt; this.heavyCd -= dt; this.inv -= dt; this.hurtT -= dt; this.counterT -= dt; this.wait -= dt; this.perf -= dt; this.dodgeCd -= dt; this.dashHit -= dt; this.grindCd -= dt; this.slamHit -= dt; this.engage -= dt; this.boost.rage -= dt; this.boost.haste -= dt;
     if (this.dashes < S.dashes) { this.dashCd -= dt; if (this.dashCd <= 0) { this.dashes++; this.dashCd = S.dashCd; } }
     this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; this.style = Math.max(0, this.style - dt * (0.05 + this.style * 0.028));
@@ -33,8 +35,9 @@ export class Player {
     if (inp.take('drive') && this.run.drive >= 1 && this.driveT <= 0) this.overdrive();
     if ((this.scanT = (this.scanT || 0) - dt) <= 0) { this.scanT = 0.06; this.soft = this.acquire(); }
 
-    if (this.buf.jump > 0 && ['strike', 'swipe', 'zip', 'dashing', 'blitz'].includes(this.state)) { const s = clamp(this.saved, S.run, 60), f = this.dir(c); vel.set(f.x * s, 0, f.z * s); this.target = null; this.chain = false; this.jump(23); }
-    if (this.buf.dodge > 0 && this.dodgeCd <= 0) this.dodge();
+    if (this.buf.jump > 0 && ['strike', 'swipe', 'zip', 'dashing', 'blitz', 'pull'].includes(this.state)) { const s = clamp(this.saved, S.run, 60), f = this.dir(c); vel.set(f.x * s, 0, f.z * s); this.target = null; this.chain = false; this.jump(23); }
+    if (this.state === 'power') { /* committed */ } else if (this.buf.pull > 0 && this.lines > 0 && !['slam', 'dodging', 'pull', 'strike'].includes(this.state)) this.webPull();
+    else if (this.buf.dodge > 0 && this.dodgeCd <= 0) this.dodge();
     else if (this.state === 'strike' && this.target?.alive && this.did && this.buf.heavy > 0) this.special();
     else if (this.state === 'strike' && this.target?.alive && this.did && this.buf.dash > 0 && this.dashes > 0) this.blitzStart();
     else if (this.buf.dash > 0 && this.dashes > 0) this.dash();
@@ -90,15 +93,16 @@ export class Player {
   }
   startSwing() {
     const w = this.sw, P = this.pos, v = this.vel, f = this.dir(c); this.lines--; w.vis.copy(this.cand); w.sky = !this.anchorOK; this.lastSide = Math.sign(this.candYaw) || 1;
-    a.subVectors(this.cand, P); const hi = clamp((P.y - 30) / 50, 0, 1), fw = clamp(a.x * f.x + a.z * f.z, 24, 36), lat = clamp(-a.x * f.z + a.z * f.x, -40, 40) * 0.22, up = clamp(Math.max(a.y, 26) * (1 - 0.62 * hi), 12, 34); // the pull point is pulled toward your path so swings carry you forward
+    a.subVectors(this.cand, P); const hi = clamp((P.y - 30) / 50, 0, 1), fw = clamp(a.x * f.x + a.z * f.z, 24, 34), lat = clamp(-a.x * f.z + a.z * f.x, -34, 34) * 0.42, up = clamp(Math.max(a.y, 30) * (1 - 0.6 * hi), 13, 38); // the pull point is pulled toward your path so swings carry you forward
     w.A.set(P.x + f.x * fw - f.z * lat, P.y + up, P.z + f.z * fw + f.x * lat); let fl = 0; for (const k of [0, 12, 26]) fl = Math.max(fl, G.city.floor(P.x + f.x * k, P.z + f.z * k, P.y));
-    w.L = P.distanceTo(w.A); w.goal = clamp(Math.min(w.L * (1.02 + 0.24 * hi), w.A.y - fl - 2.4), 9, 66); w.top = this.st.swing;
+    w.L = P.distanceTo(w.A); w.goal = clamp(Math.min(w.L * (1.05 + 0.75 * hi), w.A.y - fl - 2.2), 9, 78); w.top = this.st.swing;
     const s = hlen(v), min = this.st.swing * 0.62 * this.speedK; if (s < min) { const k = Math.max(s, min); v.x = v.x * 0.4 + f.x * k * 0.8; v.z = v.z * 0.4 + f.z * k * 0.8; } if (v.y < -46) v.y = -46;
     this.go('swing'); G.snd.play('line'); G.inp.buzz(25, 0.2); G.fx.burst(w.vis, C.hero, 7, 9, { life: 0.3 }); G.tut?.('swing');
   }
   swing(dt) {
-    const w = this.sw, P = this.pos, v = this.vel, S = this.st; let top; w.L += clamp(w.goal - w.L, -34 * dt, 16 * dt); w.top = Math.min(S.swing * 1.32, w.top + 14 * dt); top = Math.max(w.top * this.speedK, 1);
-    v.y -= GRAV * 0.95 * dt; this.steer(2.1, dt); const s0 = v.length(); if (s0 < top) v.multiplyScalar(1 + ((v.y < 0 ? 34 : 24) * dt) / Math.max(s0, 12)); else if (s0 > top * 1.35) v.multiplyScalar(1 - 0.5 * dt);
+    const w = this.sw, P = this.pos, v = this.vel, S = this.st; let top; w.L += clamp(w.goal - w.L, -34 * dt, 32 * dt); w.top = Math.min(S.swing * 1.32, w.top + 14 * dt); top = Math.max(w.top * this.speedK, 1);
+    v.y -= 56 * dt; this.steer(2.6, dt); const s0 = v.length(), rise = v.y > 0; // you drop fast, whip through the bottom, and float at the top
+    if (!rise && s0 < top * 1.3) v.multiplyScalar(1 + (30 * dt) / Math.max(s0, 12)); else if (rise && s0 < top * 0.86) v.multiplyScalar(1 + (44 * dt) / Math.max(s0, 12)); else if (s0 > top * 1.5) v.multiplyScalar(1 - 0.6 * dt);
     a.subVectors(P, w.A); const dist = a.length(); if (dist > w.L) { a.multiplyScalar(1 / dist); const out = v.dot(a); if (out > 0) { const s = v.length(); v.addScaledVector(a, -out); const n = v.length(); if (n > 1) v.multiplyScalar((s * 0.997) / n); } b.copy(w.A).addScaledVector(a, w.L).sub(P); const m = b.length(), mx = 40 * dt; if (m > mx) b.multiplyScalar(mx / m); v.addScaledVector(b, 1 / Math.max(dt, 0.004) * 0.12); P.add(b.multiplyScalar(0.88)); }
     const H = G.city.move(P, v, this.r, this.h, dt, this.hit);
     if (H.wall) { this.onWall(H, Math.max(H.impact, v.length())); return; } if (H.ground && this.t > 0.12) { this.land(); return; }
@@ -112,6 +116,21 @@ export class Player {
   release(perfect, auto) {
     const v = this.vel, s = v.length(); this.go('air'); const th = this.tall; this.wait = auto ? 0.2 + th * 0.9 : 0.06; if (th > 0 && v.y > 12) { const cut = (v.y - 12) * th * 0.75, h = hlen(v) || 1; v.y -= cut; v.x *= 1 + (cut * 0.5) / h; v.z *= 1 + (cut * 0.5) / h; } this.relT = 0; this.win = false; this.pup.start(pick(perfect ? ['cork', 'double', 'gainer'] : ['swan', 'barrel', 'back', 'gainer', 'front']), this.lastSide || 1);
     if (perfect) { v.multiplyScalar(Math.min(1.16, (s + 9) / s)); v.y += 7; if (this.lines < this.st.lines) this.lines++; this.sling = true; this.addStyle(0.18, 'sling'); G.snd.play('perfect'); G.fovKick = 1; G.inp.buzz(50, 0.4); a.copy(v).normalize(); G.fx.ring(this.pos, 5, C.gold, 0.4, a); G.fx.burst(this.pos, C.gold, 14, 14, { dir: a, bias: -0.7 }); G.ui.pop('Perfect release', 'gold'); G.tut?.('perfect'); } else { if (auto) { v.y *= 0.86; const h = hlen(v) || 1; const k = Math.max(1 + 3 / h, Math.min(2.2, (this.st.swing * 0.74) / h)); v.x *= k; v.z *= k; } else v.y += 2; G.snd.play('release'); }
+  }
+
+  // Double tap: throw lines ahead and yank yourself forward. Steering sideways makes it a tight turn around a corner instead.
+  webPull() {
+    this.buf.pull = 0; this.buf.swing = 0; this.lines--; const f = this.dir(c).clone(), v = this.vel, s = hlen(v), P = this.pos; this.pf = f; this.saved = clamp(Math.max(s, this.saved * 0.6), 40, 66); this.pA ||= [V(), V()]; const cs = s > 14 ? (v.x * f.x + v.z * f.z) / s : 1, ang = Math.acos(clamp(cs, -1, 1)); if (this.state === 'ground') P.y += 0.3;
+    if (ang > 0.5) { const sg = Math.sign(v.x * f.z - v.z * f.x) || 1; this.cr = { s: sg, left: ang, sp: clamp(s * 1.05, 48, 66) }; a.set(-v.z * -sg, 0, v.x * -sg).normalize(); this.pA[0].copy(P).addScaledVector(a, 13).addScaledVector(f, 5); this.pA[0].y += 7; G.ui.pop('Corner whip', 'hero'); }
+    else { this.cr = null; for (const i of [0, 1]) { const q = i ? 0.17 : -0.17; b.set(f.x * Math.cos(q) - f.z * Math.sin(q), 0.2, f.z * Math.cos(q) + f.x * Math.sin(q)).normalize(); const L = Math.min(46, G.city.ray(P, b, 46, true)); this.pA[i].copy(P).addScaledVector(b, L); } }
+    this.go('pull'); this.touchPull = true; G.snd.play('line'); G.snd.play('zip'); G.fovKick = 1.3; G.fx.ring(P, 3.4, C.hero, 0.3, f); this.pup.poke(f, 0.8); G.inp.buzz(40, 0.4); this.addStyle(0.12, 'pull'); G.tut?.('pull');
+  }
+  pull(dt) {
+    const v = this.vel, P = this.pos, K = this.speedK;
+    if (this.cr) { const k = this.cr, da = Math.min(k.left, (k.sp / 11.5) * dt), n = hlen(v) || 1, x = v.x / n, z = v.z / n, q = -da * k.s; v.x = (x * Math.cos(q) - z * Math.sin(q)) * k.sp * K; v.z = (z * Math.cos(q) + x * Math.sin(q)) * k.sp * K; k.left -= da; v.y = damp(v.y, this.t < 0.18 ? -3 : 9, 8, dt); }
+    else { const u = this.t / 0.34, s = (u < 0.25 ? 60 + 140 * u : 95 - 32 * (u - 0.25)) * K; v.set(this.pf.x * s, 7 - 6 * u, this.pf.z * s); if (this.mag > 0.2) { this.pf.lerp(this.wish, 1 - Math.exp(-3 * dt)).normalize(); } }
+    this.ghost(0.03, dt); const H = G.city.move(P, v, this.r, this.h, dt, this.hit); if (H.wall) { this.onWall(H, 58); return; }
+    if (this.cr ? this.cr.left <= 0.02 || this.t > 0.9 : this.t > 0.34) { const s = (this.cr ? this.cr.sp * 1.08 : 66) * K, n = hlen(v) || 1; v.x *= s / n; v.z *= s / n; v.y = this.cr ? 11 : 10; this.go('air'); this.wait = 0.1; this.pup.start(pick(['barrel', 'front', 'cork', 'swan']), this.cr ? this.cr.s : 1); }
   }
 
   // ---------- walls ----------
@@ -137,7 +156,7 @@ export class Player {
     this.buf.dash = 0; this.dashes--; if (this.dashCd <= 0) this.dashCd = this.st.dashCd; const f = this.dir(c).clone();
     this.saved = clamp(Math.max(hlen(this.vel), this.saved * 0.8), this.st.run, 66); this.dashD.copy(f); if (this.state === 'wall') { this.dashD.copy(this.vel); if (this.dashD.lengthSq() < 9) this.dashD.copy(this.wn); this.dashD.normalize(); }
     let g = null, gs = 1e9; for (const q of G.enemies) if (q.alive && !q.hidden) { a.subVectors(q.pos, this.pos); const D = a.length() - q.rad, h = hlen(a) || 1, dot = (a.x * f.x + a.z * f.z) / h; if (D < 40 && D > 3 && dot > 0.5 && D * (1.8 - dot) < gs && G.city.clear(this.pos, q.pos)) { gs = D * (1.8 - dot); g = q; } } this.guide = g;
-    this.go('dashing'); this.inv = Math.max(this.inv, 0.16); this.target = null; this.chain = false; G.snd.play('dash'); G.fovKick = Math.max(G.fovKick, 0.5); G.fx.ring(this.pos, 3, C.hero, 0.25, this.dashD); this.pup.poke(this.dashD, 0.5); if (g) G.fx.line(this.pos, g.pos, 0.1, C.hero, 0.8); G.tut?.('dash');
+    this.go('dashing'); this.inv = Math.max(this.inv, 0.16); this.target = null; this.chain = false; this.dset = new Set(); G.snd.play('dash'); G.fovKick = Math.max(G.fovKick, 0.5); G.fx.ring(this.pos, 3, this.elemental ? this.color() : C.hero, 0.25, this.dashD); this.pup.poke(this.dashD, 0.5); if (g) G.fx.line(this.pos, g.pos, 0.1, C.hero, 0.8); G.tut?.('dash');
   }
   // Dodge: swirl around the danger while time slows. Do it at the last moment and time nearly stops.
   dodge() {
@@ -153,6 +172,7 @@ export class Player {
   }
   perfect() { if (this.wasPerf) return; this.wasPerf = true; G.slowmo(0.13, 1.05, 0.7); this.counterT = 2.4; this.dashes = Math.min(this.st.dashes, this.dashes + 1); this.inv = 0.8; this.dodgeCd = 0.2; this.addStyle(0.35, 'dodge'); this.gain(0.08); G.snd.play('dodge'); G.fx.ring(this.pos, 9, C.violet, 0.6); G.ui.pop('Perfect dodge', 'violet'); G.inp.buzz(80, 0.5); if (this.st.counter) this.blast(this.pos, 7 + 2 * this.st.counter, this.st.dmg * (1 + this.st.counter), C.violet); G.stats.dodges++; }
   dashing(dt) {
+    this.dashHurt();
     const g = this.guide, sp = Math.max(g ? 84 : 60, this.saved + 16) * this.speedK; if (g?.alive) { a.copy(g.pos).addScaledVector(g.vel, 0.05).sub(this.pos); const D = a.length(); this.dashD.lerp(a.multiplyScalar(1 / (D || 1)), 1 - Math.exp(-16 * dt)).normalize(); if (D - g.rad < this.st.reach + 1.6) { this.dashHit = 0.45; this.vel.copy(this.dashD).multiplyScalar(20); if (this.buf.attack > 0) { this.attack(); return; } this.vel.y = Math.max(this.vel.y, 4); this.touch(); this.go('air'); return; } }
     this.vel.copy(this.dashD).multiplyScalar(sp); const H = G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.ghost(0.03, dt);
     if (H.wall) { this.onWall(H, this.saved + 8); return; } if (this.buf.attack > 0 && this.t > 0.05) { this.dashHit = 0.3; this.attack(); return; }
@@ -182,7 +202,7 @@ export class Player {
   attack() {
     this.buf.attack = 0; const S = this.st, t = this.acquire(); if (this.state !== 'strike') this.saved = clamp(hlen(this.vel), S.run, 62); this.target = t; if (this.t > 0.6 || !this.chain) this.ci = 0; this.chain = true;
     if (t && this.slamHit > 0) { this.strikeAs('rebound'); return; } if (t && this.counterT > 0.9) { this.strikeAs('counter'); return; } if (t && this.dashHit > 0 && !t.boss) { this.strikeAs('whip'); return; }
-    if (!t) { this.dir(this.atk); this.swipeM = MOVES[S.w.moves][this.ci % 3]; this.ci = (this.ci + 1) % 3; this.go('swipe'); this.vel.addScaledVector(this.atk, 7); this.airSw = (this.airSw || 0) + 1; if (this.vel.y < 2 && this.airSw < 3) this.vel.y = 2; G.snd.play('whoosh'); this.did = false; return; }
+    if (!t) { this.dir(this.atk); this.swipeM = (this.state === 'ground' ? MOVES : AIR)[S.w.moves][this.ci % 3]; this.swA = this.state !== 'ground'; this.ci = (this.ci + 1) % 3; this.go('swipe'); this.vel.addScaledVector(this.atk, 7); this.airSw = (this.airSw || 0) + 1; if (this.vel.y < 2 && this.airSw < 3) this.vel.y = 2; G.snd.play('whoosh'); this.did = false; return; }
     const D = t.pos.distanceTo(this.pos) - t.rad; if (D > S.reach + 0.6) { this.go('zip'); this.zk = !this.zk; G.snd.play('zip'); G.fovKick = Math.max(G.fovKick, 0.45); a.subVectors(t.pos, this.pos).normalize(); G.fx.ring(this.pos, 2.5, C.hero, 0.22, a); G.tut?.('attack'); } else this.strike();
   }
   zip(dt) {
@@ -191,13 +211,18 @@ export class Player {
     if (D - t.rad <= S.reach + 0.5) this.strike(); else if (this.t > 0.6) this.exit();
   }
   strike() {
-    const S = this.st, n = S.combo; this.fin = this.ci >= n - 1; const set = MOVES[S.w.moves]; this.move = this.fin ? FINISH[S.w.moves] : set[this.ci % set.length]; this.dur = (this.fin ? 0.5 : 0.31) / (S.spd * (this.driveT > 0 ? 1.35 : 1)) * (this.auto ? 1.12 : 1); if (this.fin) this.dur = Math.max(this.dur, 0.3); this.engage = 0.35; this.go('strike'); this.did = false; this.kind = 'hit';
+    const S = this.st, n = S.combo; this.fin = this.ci >= n - 1; const set = MOVES[S.w.moves]; this.move = this.fin ? FINISH[S.w.moves] : set[this.ci % set.length]; this.dur = (this.fin ? 0.5 : 0.31) / (S.spd * (this.driveT > 0 ? 1.35 : 1)) * (this.auto ? 1.12 : 1); if (this.fin) this.dur = Math.max(this.dur, 0.3); this.engage = 0.35; this.go('strike'); this.did = false; this.kind = 'hit'; this.lift(set);
     const t = this.target; a.subVectors(t.pos, this.pos).setY(0); if (a.lengthSq() < 0.05) a.copy(this.face); a.normalize(); this.atk.copy(a); this.drive_ = this.mag > 0.1 ? this.wish.clone().lerp(a, 0.35).normalize() : a.clone();
+  }
+  // Off the ground, every hit swoops in from a new side while you both fall.
+  lift(set) {
+    const t = this.target; this.airS = !t.boss && this.pos.y - this.h - G.city.floor(this.pos.x, this.pos.z, this.pos.y) > 2.1 && (t.fly || t.pos.y - t.h - t.floorY > 1.4 || this.pos.y - t.pos.y > 2); if (!this.airS) { this.airN = 0; return; }
+    const A = AIR[this.st.w.moves]; this.move = this.fin ? AIRFIN : A[this.airN++ % A.length]; const s = this.airN % 2 ? 1 : -1, an = s * rand(0.7, 1.25); a.subVectors(this.pos, t.pos).setY(0); if (a.lengthSq() < 0.05) a.set(1, 0, 0); a.normalize(); this.aO ||= V(); this.aO.set(a.x * Math.cos(an) - a.z * Math.sin(an), 0, a.z * Math.cos(an) + a.x * Math.sin(an)); this.aY = this.fin ? 2.0 : [1.5, -0.7, 0.8, 0.1][this.airN % 4]; this.aR = s; this.dur *= 1.06; void set;
   }
   launch() { this.strikeAs('launch'); }
   // Special hits. Each one also wipes an enemy's chance to break free.
   strikeAs(k) {
-    const N = { launch: 'Riser', spike: 'Meteor', whip: 'Whip strike', rebound: 'Rebound', counter: 'Counter' }; if (!this.target) return; this.buf.attack = this.buf.heavy = 0; this.auto = false; this.strike(); this.kind = k; this.fin = false; this.move = k === 'spike' ? SPIKE : k === 'whip' || k === 'counter' ? FINISH[this.st.w.moves] : LAUNCH; this.dur = k === 'spike' ? 0.42 : 0.36; this.dashHit = this.slamHit = 0; G.ui.pop(N[k], k === 'counter' ? 'violet' : 'gold'); this.addStyle(0.3, k); this.gain(0.03); G.tut?.('combo');
+    const N = { launch: 'Riser', spike: 'Meteor', whip: 'Whip strike', rebound: 'Rebound', counter: 'Counter' }; if (!this.target) return; this.buf.attack = this.buf.heavy = 0; this.auto = false; this.strike(); this.kind = k; this.fin = false; if (k === 'launch' || k === 'rebound') this.airS = false; if (!(this.airS && k !== 'spike')) this.move = k === 'spike' ? SPIKE : k === 'whip' || k === 'counter' ? FINISH[this.st.w.moves] : LAUNCH; this.dur = k === 'spike' ? 0.42 : 0.36; this.dashHit = this.slamHit = 0; G.ui.pop(N[k], k === 'counter' ? 'violet' : 'gold'); this.addStyle(0.3, k); this.gain(0.03); G.tut?.('combo');
   }
   // Slam in the middle of a combo: pop them up, or if they are already airborne, spike them down.
   special() { const t = this.target; this.buf.heavy = 0; this.heavyCd = 0.25; this.strikeAs(!t.boss && t.pos.y - t.h - t.floorY < 3.2 ? 'launch' : 'spike'); }
@@ -207,7 +232,7 @@ export class Player {
     this.buf.dash = 0; this.dashes--; if (this.dashCd <= 0) this.dashCd = this.st.dashCd; this.dashD.subVectors(t.pos, this.pos).setY(clamp((t.pos.y - this.pos.y) * 0.5, -1, 1)).normalize(); this.go('blitz'); this.bz = 0; this.inv = Math.max(this.inv, 0.3); this.engage = 0.4; G.ui.pop('Blitz', 'gold'); this.addStyle(0.3, 'blitz'); G.snd.play('zip'); this.pup.poke(this.dashD, 0.7); G.tut?.('combo');
   }
   blitz(dt) {
-    this.vel.copy(this.dashD).multiplyScalar(62); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.ghost(0.018, dt); const S = this.st;
+    this.dashHurt(true); this.vel.copy(this.dashD).multiplyScalar(62); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.ghost(0.018, dt); const S = this.st;
     if (this.t > 0.04 + this.bz * 0.055 && this.bz < 3) { this.bz++; for (const q of G.enemies.slice()) if (q.alive && !q.hidden && q.pos.distanceTo(this.pos) < 6 + q.rad) { q.damage(S.dmg * 0.95 * this.power, { dir: this.dashD, knock: 9, up: 5, heavy: this.bz === 3, special: true }); G.fx.slash(q.pos, a.set(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize(), 'h', 3.4, this.color(), 0.2, 0.3); G.fx.goo(q.pos, q.gooC || q.look.out, 4, 12, this.dashD, 0.22); this.combo++; this.comboT = 2.6; } this.maxCombo = Math.max(this.maxCombo, this.combo); G.stop = 0.03; G.shake = Math.max(G.shake, 0.25); G.snd.play('cut', 1 + this.bz * 0.12); }
     if (this.t > 0.24) { this.vel.multiplyScalar(0.35); this.vel.y = 5; this.touch(); this.dashHit = 0.5; this.go('air'); this.wait = 0.05; this.pup.start('front'); }
   }
@@ -217,7 +242,7 @@ export class Player {
   strikeState(dt) {
     const t = this.target, S = this.st, u = this.t / this.dur; if (!t) { this.exit(); return; }
     // stay locked on while both of you keep moving
-    a.subVectors(this.pos, t.pos).setY(0); if (a.lengthSq() < 0.02) a.copy(this.atk).negate(); a.normalize().multiplyScalar(t.rad + S.reach * 0.72); a.add(t.pos).sub(this.pos); if (t.rad > 2) a.y *= 0.5; b.copy(a).multiplyScalar(17); if (b.length() > 75) b.setLength(75); this.vel.copy(b).addScaledVector(t.vel, 0.9); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit);
+    a.subVectors(this.pos, t.pos).setY(0); if (a.lengthSq() < 0.02) a.copy(this.atk).negate(); a.normalize(); if (this.airS) { a.copy(this.aO); a.y = this.aY / (t.rad + S.reach * 0.72); } a.multiplyScalar(t.rad + S.reach * 0.72); a.add(t.pos).sub(this.pos); if (t.rad > 2) a.y *= 0.5; b.copy(a).multiplyScalar(this.airS ? 13 : 17); if (b.length() > 75) b.setLength(75); this.vel.copy(b).addScaledVector(t.vel, 0.9); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit);
     c.subVectors(t.pos, this.pos).setY(0); const gap = c.length(); if (gap > 0.3) { this.atk.copy(c.multiplyScalar(1 / gap)); if (!t.boss && t.vel) { const q = t.vel.x * this.atk.x + t.vel.z * this.atk.z, w = Math.max(0, t.rad + S.reach * 0.6 - gap) * 22; if (q < w && gap < 7) { t.vel.x += this.atk.x * (w - q); t.vel.z += this.atk.z * (w - q); } } }
     this.pup.lashD.subVectors(t.pos, this.pos).normalize(); if (!this.did && u >= 0.36) { this.did = true; this.connect(t); if (this.state !== 'strike') return; }
     if (u >= (this.fin ? 0.95 : 0.82)) {
@@ -238,23 +263,24 @@ export class Player {
     const dir = this.drive_;
     for (const q of list) {
       const crit = Math.random() < S.crit; const dmg = S.dmg * m * (crit ? 2 : 1) * (q === t ? 1 : 0.65) * rand(0.92, 1.08);
-      const knock = fin || K === 'whip' || K === 'counter' ? 40 * S.knock : K === 'spike' ? 14 : 11 + hlen(t.vel) * 0.2; q.damage(dmg, { dir: q === t ? dir : b.subVectors(q.pos, this.pos).normalize(), knock, special: sp || fin, auto: this.auto, up: launch ? 27 : K === 'spike' ? -72 : fin ? 10 : this.pos.y - q.floorY > 4 ? 5.5 : 3.5, heavy: big, crit });
+      const knock = fin || K === 'whip' || K === 'counter' ? 40 * S.knock : K === 'spike' ? 14 : 11 + hlen(t.vel) * 0.2; q.damage(dmg, { dir: q === t ? dir : b.subVectors(q.pos, this.pos).normalize(), knock, special: sp || fin, auto: this.auto, air: this.airS && !launch, up: launch ? 27 : K === 'spike' || (this.airS && fin) ? -72 : fin ? 10 : this.pos.y - q.floorY > 4 ? 5.5 : 3.5, heavy: big, crit });
       b.copy(q.pos).lerp(this.pos, 0.25); G.fx.burst(b, crit ? C.gold : col, big ? 20 : 9, big ? 26 : 17, { dir, bias: 0.6, life: 0.32, size: 0.13 }); G.fx.glow(b, big ? 4 : 2.5, col, 1); this.element(q, dmg); if (q.pup) q.pup.poke(dir, big ? 0.75 : -0.42); G.fx.goo(b, q.gooC || q.look?.out || [1, 0.3, 0.2, 0], big ? 12 : 4, big ? 19 : 10, dir, big ? 0.36 : 0.22);
     }
-    if (K === 'spike') t.spiked = true; this.pup.poke(this.atk, big ? 0.4 : 0.22);
-    if (launch) this.launchUp = true; G.stop = Math.max(G.stop, big ? 0.13 : 0.062); G.shake = Math.max(G.shake, big ? 0.55 : 0.24); G.cam.punch(this.atk, big ? 0.85 : 0.32); if (big) { G.fovKick = -0.55; G.snd.play('snap'); G.fx.ring(b, 5, C.white, 0.22, this.atk.clone()); } if (K === 'spike') { this.vel.y = 18; } G.snd.play(big ? 'big' : S.armed ? 'cut' : 'hit', 1 + this.ci * 0.05); G.inp.buzz(big ? 70 : 28, big ? 0.9 : 0.4); G.snd.heat = Math.min(1, G.snd.heat + 0.035);
+    if (K === 'spike' || (this.airS && fin && t.alive)) t.spiked = true; G.fx.light(b, col, big ? 11 : 5, big ? 24 : 15, big ? 0.42 : 0.22); this.pup.poke(this.atk, big ? 0.4 : 0.22);
+    if (launch) this.launchUp = true; G.stop = Math.max(G.stop, big ? 0.13 : 0.062); G.shake = Math.max(G.shake, big ? 0.55 : 0.24); G.cam.punch(this.atk, big ? 0.85 : 0.32); if (big) { G.fovKick = -0.55; G.snd.play('snap'); G.fx.ring(b, 5, C.white, 0.22, this.atk.clone()); } if (K === 'spike' || (this.airS && fin)) { this.vel.y = 18; } G.snd.play(big ? 'big' : S.armed ? 'cut' : 'hit', 1 + this.ci * 0.05); G.inp.buzz(big ? 70 : 28, big ? 0.9 : 0.4); G.snd.heat = Math.min(1, G.snd.heat + 0.035);
     this.touch(); this.combo++; this.comboT = 2.6; this.maxCombo = Math.max(this.maxCombo, this.combo); this.hitN = (this.hitN || 0) + 1; this.addStyle(big ? 0.16 : 0.06, this.move.arc + (fin ? 'f' : '')); this.gain(0.011 * list.length * (big ? 1.6 : 1));
     if (S.wave && this.hitN % 3 === 0) for (let i = 0; i < S.wave; i++) { const q = (i - (S.wave - 1) / 2) * 0.28; b.set(this.atk.x * Math.cos(q) - this.atk.z * Math.sin(q), clamp(t.pos.y - this.pos.y, -1, 1) * 0.1, this.atk.z * Math.cos(q) + this.atk.x * Math.sin(q)); G.orbs.push({ mine: true, blade: true, pos: this.pos.clone(), vel: b.clone().multiplyScalar(85), t: 0.7, dmg: S.dmg * 0.9, col, hit: new Set([t]) }); G.snd.play('whoosh'); }
     if (fin && S.burst) this.blast(t.pos, 5 + 1.6 * S.burst, S.dmg * (0.7 + 0.5 * S.burst), col, t); 
   }
   color() { const S = this.st; return this.driveT > 0 ? C.gold : S.fire ? C.fire : S.frost ? C.frost : S.volt ? C.volt : C.hero; }
-  element(q, dmg) {
-    const S = this.st; if (S.fire && Math.random() < 0.2 + 0.15 * S.fire) { q.burn = 3; q.burnD = S.dmg * 0.22 * S.fire; } if (S.frost && Math.random() < 0.18 + 0.14 * S.frost) q.chill = 1.6 + 0.6 * S.frost;
+  element(q, dmg, sure) {
+    const S = this.st; if (sure) { if (S.fire) { q.burn = 3.4; q.burnD = S.dmg * 0.26 * S.fire; } if (S.frost) { q.freeze ? q.freeze(0.9 + 0.35 * S.frost) : (q.chill = 2); } if (S.volt) { q.shock ? q.shock(0.7 + 0.25 * S.volt) : 0; let n = S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 15) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.35, { dir: UP, knock: 2, up: 3 }); o.shock?.(0.4); } } return; }
+    if (S.fire && Math.random() < 0.2 + 0.15 * S.fire) { q.burn = 3; q.burnD = S.dmg * 0.22 * S.fire; } if (S.frost && Math.random() < 0.18 + 0.14 * S.frost) q.chill = 1.6 + 0.6 * S.frost;
     if (S.volt && Math.random() < 0.2 + 0.12 * S.volt) { let n = 1 + S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 14) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.5, { dir: b.subVectors(o.pos, q.pos).normalize(), knock: 6, up: 2 }); } }
   }
-  blast(p, r, dmg, col, skip) { G.fx.ring(p, r, col, 0.42); G.fx.burst(p, col, 22, 24, { life: 0.45, size: 0.16 }); for (const q of G.enemies.slice()) if (q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) q.damage(dmg, { dir: w.subVectors(q.pos, p).normalize(), knock: 24, up: 13, heavy: true, special: true }); }
+  blast(p, r, dmg, col, skip) { G.fx.light(p, col, 16, r * 2.6, 0.5); G.fx.ring(p, r, col, 0.42); G.fx.burst(p, col, 22, 24, { life: 0.45, size: 0.16 }); for (const q of G.enemies.slice()) if (q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) q.damage(dmg, { dir: w.subVectors(q.pos, p).normalize(), knock: 24, up: 13, heavy: true, special: true }); }
   swipe(dt) {
-    const v = this.vel, S = this.st; v.y -= GRAV * (this.airSw < 3 ? 0.55 : 1) * dt; this.steer(4, dt); const H = G.city.move(this.pos, v, this.r, this.h, dt, this.hit); const u = this.t / 0.24;
+    const v = this.vel, S = this.st; v.y -= GRAV * (this.airSw < 2 ? 0.7 : 1) * dt; this.steer(4, dt); const H = G.city.move(this.pos, v, this.r, this.h, dt, this.hit); const u = this.t / 0.24;
     if (!this.did && u > 0.28) { this.did = true; G.fx.slash(this.pos, this.atk, this.swipeM.arc, S.reach + 1.2, this.color(), 0.2, 0.36); const q = this.acquire(S.reach + 2.5); if (q) { this.target = q; this.strike(); return; } }
     if (H.wall && this.mag > 0.1) { this.onWall(H, this.saved); return; } if (u >= 1) this.go(H.ground ? 'ground' : 'air');
   }
@@ -269,7 +295,7 @@ export class Player {
     let near = null; for (const q of G.enemies) if (q.alive && !q.hidden && q.pos.distanceTo(this.pos) < q.rad + 2.2) { near = q; break; }
     if (H.ground || near || this.t > 1.6) {
       const S = this.st, cm = this.comet ? 1.7 : 1; this.comet = false; this.slamHit = 0.75; const fall = clamp((this.slamFrom - this.pos.y) / 45, 0, 1.3), r = (7 + fall * 5) * (1 + 0.35 * S.slam), k = (1.5 + fall * 1.6) * (1 + 0.4 * S.slam) * this.power * cm; a.copy(this.pos).y -= this.h * 0.8;
-      this.blast(a, r, S.dmg * k, this.color()); G.fx.ring(a, r * 0.6, C.white, 0.3); G.shake = 0.6 + fall * 0.3; G.stop = 0.1; this.pup.poke(UP, -0.7); G.snd.play('big', 0.7); G.inp.buzz(110, 1); this.addStyle(0.12 + fall * 0.15, 'slam');
+      this.blast(a, r, S.dmg * k, this.color()); G.fx.ring(a, r * 0.6, C.white, 0.3); this.aftershock(a, r); if (S.fire) this.ignite(a, 3); G.shake = 0.6 + fall * 0.3; G.stop = 0.1; this.pup.poke(UP, -0.7); G.snd.play('big', 0.7); G.inp.buzz(110, 1); this.addStyle(0.12 + fall * 0.15, 'slam');
       const f = this.dir(c), s = Math.max(this.saved, S.run); this.vel.set(f.x * s, near ? 17 : 14, f.z * s); this.go('air'); this.wait = 0.1; this.pup.start('back'); this.touch(); G.tut?.('slam');
     }
   }
@@ -288,6 +314,8 @@ export class Player {
   ghost(gap, dt) { this.gT = (this.gT || 0) - dt; if (this.gT > 0) return; this.gT = gap * 0.6; this.trail.push({ m: this.pup.snapshot(this.body(V())), t: 0.24 }); if (this.trail.length > 9) this.trail.shift(); }
   body(out) { if (this.state === 'wall') return out.copy(this.pos).addScaledVector(this.wn, -this.r + LEG * this.pup.scale); return out.copy(this.pos).setY(this.pos.y - this.h + LEG * this.pup.scale); }
   pose(dt) {
+    const p = this.pup, gnd = (this.state === 'ground' && hlen(this.vel) < 3.5) || (['strike', 'swipe', 'power'].includes(this.state) && !this.airS && this.pos.y - this.h - G.city.floor(this.pos.x, this.pos.z, this.pos.y) < 0.35); p.floor = gnd ? G.city.floor(this.pos.x, this.pos.z, this.pos.y) : null; this.poseIn(dt); }
+  poseIn(dt) {
     const p = this.pup, v = this.vel, hs = hlen(v), S = this.state; e.copy(UP); if (hs > 2) this.face.set(v.x / hs, 0, v.z / hs); d.copy(this.face); let k = 12; this.landT = (this.landT || 0) - dt;
     // lean into every change of direction
     const L = this.lean ||= V(), O = this.lv ||= V(); if (dt > 0) { a.subVectors(v, O).setY(0).multiplyScalar(0.0105 / Math.max(dt, 0.004)); if (a.length() > 0.62) a.setLength(0.62); dampV(L, a, 5.5, dt); O.copy(v); }
@@ -300,8 +328,10 @@ export class Player {
       case 'blitz': p.settle(dt, 20); p.set(this.bz % 2 ? POSES.lunge : POSES.zip, 44); p.tw = (this.t / 0.24) * Math.PI * 4; d.copy(this.dashD); k = 40; break;
       case 'dashing': p.settle(dt, 6); p.set(POSES.dash, 34); p.tw = this.t < 0.19 ? (this.t / 0.19) * Math.PI * 2 : 0; d.copy(this.dashD); if (Math.abs(this.dashD.y) > 0.5) { d.copy(this.dashD); e.copy(this.wn); } k = 26; break;
       case 'zip': p.settle(dt, 20); p.set(this.zk ? POSES.zipK : POSES.zip, 34); d.copy(this.atk); if (Math.abs(d.y) > 0.95) e.copy(this.face); k = 24; break;
-      case 'strike': p.trick = null; p.attack(this.move, this.t / this.dur); d.copy(this.atk); k = 24; break;
-      case 'swipe': p.trick = null; p.attack(this.swipeM, this.t / 0.24); d.copy(this.atk); k = 22; break;
+      case 'strike': p.trick = null; p.attack(this.move, this.t / this.dur); d.copy(this.atk); k = 24; if (this.airS && this.target) { p.adrift(dt); d.subVectors(this.target.pos, this.pos).normalize(); a.crossVectors(UP, d).normalize(); e.addScaledVector(a, this.aR * 0.75 * Math.cos((this.t / this.dur) * 2.4)).addScaledVector(L, 0.8).normalize(); k = 17; } break;
+      case 'swipe': p.trick = null; p.attack(this.swipeM, this.t / 0.24); d.copy(this.atk); if (this.swA) p.adrift(dt, 0.7); k = 22; break;
+      case 'pull': { p.settle(dt, 9); if (this.cr) { p.set(p.mirrored(POSES.whip, this.cr.s < 0), 20); e.addScaledVector(a.set(v.z, 0, -v.x).normalize(), this.cr.s * -0.9).normalize(); } else p.set(this.t < 0.13 ? POSES.pull : POSES.yank, this.t < 0.13 ? 34 : 24); d.copy(v).normalize(); if (Math.abs(d.y) > 0.9) d.copy(this.face); k = 18; break; }
+      case 'power': k = this.powerPose(dt, d, e) || 20; break;
       case 'slam': p.settle(dt); p.set(SLAM, 26); break;
       default:
         if (this.hurtT > 0) { p.settle(dt, 8); p.set(POSES.hurt, 24); break; } e.addScaledVector(L, 1.2).normalize(); k = 8;
@@ -323,6 +353,8 @@ export class Player {
     for (let i = this.trail.length - 1; i >= 0; i--) { const g = this.trail[i]; g.t -= dt; if (g.t <= 0) { this.trail.splice(i, 1); continue; } B.bodies.add('hero', g.m, { a: p.look.col, b: p.look.col2, glow: p.look.glow, rim: dr ? GOLD : BLUE, fade: (g.t / 0.24) ** 1.5 * 0.55, ghost: true }); }
     p.draw(B, bp); b.copy(this.vel); if (b.lengthSq() < 9) b.copy(this.face); b.normalize().negate(); G.fx.cloth(p.neck, this.vel, b, dt, true);
     if (this.state === 'swing') { const s = this.sw, h = this.lastSide > 0 ? p.handL : p.hand; G.fx.line(h, s.vis, 0.035, this.win ? C.gold : C.hero, 0.95); G.fx.glow(s.vis, 1.8, this.win ? C.gold : C.hero, 0.8); }
+    this.drawPowers(B, dt); G.fx.lamp(bp, this.boost.rage > 0 ? C.red : dr ? C.gold : C.hero, dr || this.boost.rage > 0 ? 1.6 : 0.5, dr ? 13 : 9);
+    if (this.state === 'pull') for (const s of this.cr ? [0] : [0, 1]) { const h = this.cr ? (this.cr.s > 0 ? p.handL : p.hand) : s ? p.hand : p.handL, q = this.pA[s]; if (this.t < 0.24) { G.fx.line(h, q, 0.04, C.hero, 1 - this.t * 2); G.fx.glow(q, 1.6, C.hero, 0.8); } }
     if (dr) G.fx.glow(bp, 2.6, col, 0.22); if (this.boost.rage > 0) G.fx.glow(bp, 3, C.red, 0.3); if (this.boost.shield > 0) { G.fx.glow(bp, 2.1, C.frost, 0.8, 2); G.fx.glow(bp, 2.6, C.frost, 0.16); }
     if (this.state === 'dashing' && this.guide?.alive) G.fx.glow(this.guide.pos, (this.guide.rad || 1) * 2.4, C.hero, 0.9, 1, true, 0.03);
     // an arrow beside you that always points at the nearest enemy

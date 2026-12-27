@@ -11,6 +11,7 @@ import { updateOrbs, Enemy } from './enemies.js';
 import { Stage, PLAN, endlessPlan, explorePlan } from './stages.js';
 import { UI, time } from './ui.js';
 import { Post } from './post.js';
+import { LU } from './body.js';
 import { DIFF, offer, take, WEAPONS } from './upgrades.js';
 
 const root = document.getElementById('g'), canvas = document.getElementById('c');
@@ -22,15 +23,15 @@ G.diff = DIFF[G.opt.diff]; G.big = []; G.items = []; G.pups = []; G.tempo = 1; G
 const mobile = matchMedia('(pointer:coarse)').matches;
 const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }); const post = new Post(gl); G.setGrade = (T) => { post.fin.uniforms.ex.value = T.ex; post.fin.uniforms.bl.value = T.light > 0.5 ? 0.35 : 0.75; };
 const scene = new THREE.Scene(), batch = new Batch(scene), fx = G.fx = new FX(scene), cam = G.cam = new Cam(), inp = G.inp = new Input(root), snd = G.snd = new Sound(), ui = G.ui = new UI();
-document.body.dataset.dev = inp.dev;
+document.body.dataset.dev = inp.dev; G.U = batch.U; G.scene = scene;
 
 // ---------- size and sharpness ----------
-let scale = 1, ceil = 1;
+let scale = mobile ? 0.86 : 1, ceil = 1; // phones start a little softer and sharpen up if they have room
 function fit() {
   const w = innerWidth, h = innerHeight; const rot = inp.rot = mobile && h > w * 1.05; G.W = rot ? h : w; G.H = rot ? w : h; root.classList.toggle('rot', rot);
   root.style.width = G.W + 'px'; root.style.height = G.H + 'px'; root.style.transform = rot ? `translateX(${w}px) rotate(90deg)` : ''; G.portrait = G.H > G.W; cam.c.aspect = G.W / G.H; quality(); inp.layout();
 }
-function quality() { const q = G.opt.gfx, top = Math.min(devicePixelRatio || 1, q === 'high' ? 3 : 2), k = q === 'low' ? Math.min(1, 1.15 / top) : q === 'high' ? 1 : scale; G.low = q === 'low' || (q === 'auto' && scale < 0.7); const r = Math.max(Math.min(1, top), top * k); gl.setPixelRatio(top); gl.setSize(G.W, G.H, false); post.size(G.W * r, G.H * r, q === 'low' ? 2 : 4); }
+function quality() { const q = G.opt.gfx, top = Math.min(devicePixelRatio || 1, q === 'high' ? 3 : 2), k = q === 'low' ? Math.min(1, 1.15 / top) : q === 'high' ? 1 : scale; G.low = q === 'low' || (q === 'auto' && scale < (G.low ? 0.84 : 0.66)); post.mir.uniforms.ao.value = q !== 'auto' || scale > 0.76 ? 1 : 0; const r = Math.max(Math.min(1, top), top * k); gl.setPixelRatio(top); gl.setSize(G.W, G.H, false); post.size(G.W * r, G.H * r, q === 'low' ? 2 : 4); }
 // Drop resolution when frames run late, and win it back when there is room.
 let fT = 0, fN = 0, good = 0;
 function adapt(ms) { if (G.opt.gfx !== 'auto' || ms > 200) return; fT += ms; if (++fN < 45) return; const m = fT / fN; fT = fN = 0; G.ms = m; if (m > 18.6 && scale > 0.55) { if (good > 0) ceil = Math.max(0.55, scale * 0.97); scale = Math.max(0.55, scale * (m > 26 ? 0.8 : 0.9)); good = 0; quality(); } else if (m < 17.4 && scale < ceil && ++good > 5) { good = 1; scale = Math.min(ceil, scale * 1.07); quality(); } }
@@ -44,7 +45,7 @@ function resume() { ui.play(true); G.state = 'play'; inp.flush(); inp.live = tru
 
 const freshRun = (mode) => ({ v: 2, mode, diff: G.opt.diff, stage: 0, hp: 100, drive: 0, levels: {}, weapons: ['fists'], weapon: 'fists', score: 0, time: 0, kills: 0 });
 function theme(p) { return G.opt.look === 'auto' ? p.theme || 'neon' : G.opt.look; }
-function build(p, seed) { G.city?.dispose(); G.city = new City(seed ?? (Math.random() * 1e9) | 0, { n: p.n, theme: theme(p), arena: p.arena }); scene.add(G.city.group); const T = G.city.theme, U = batch.U; U.uSunC.value.set(T.sunC); U.uSkyC.value.set(T.skyC); U.uGndC.value.set(T.gndC); U.uHorC.value.set(T.hor); if (G.setGrade) G.setGrade(T); }
+function build(p, seed) { G.city?.dispose(); G.hide?.free(); G.hide = null; G.city = new City(seed ?? (Math.random() * 1e9) | 0, { n: p.n, theme: theme(p), arena: p.arena, rain: G.opt.look === 'auto' && (p.rain ?? Math.random() < 0.3) }); scene.add(G.city.group); const T = G.city.theme, U = batch.U; U.uSunC.value.set(T.sunC); U.uSkyC.value.set(T.skyC); U.uGndC.value.set(T.gndC); U.uHorC.value.set(T.hor); if (G.setGrade) G.setGrade(T); }
 
 let saveAt = null;
 function begin(run) { G.run = run; G.diff = DIFF[run.diff]; G.player = new Player(run); G.player.run = run; cityWave = -1; load(); }
@@ -60,7 +61,7 @@ function load() {
 let endT = -1, endFn = null;
 G.cleared = (wait) => { endT = wait; endFn = reward; const ok = G.stage.t < (G.stage.p.par || 0); G.bonus = ok; if (ok) setTimeout(() => ui.pop('Speed bonus', 'gold'), 500); };
 const cards = (o) => { o.menu = () => ui.pause({ title: 'Menu', back: 'Back', res: () => cards(o), quit: () => menu() }); ui.cards(o); };
-const gotIt = (c) => ui.banner(c.name, c.text, { fight: '#ff7a8a', move: '#5ff2ff', body: '#5dff9b', element: '#ffb45e', weapon: '#d0a8ff' }[c.kind]);
+const gotIt = (c) => ui.banner(c.name, c.text, { fight: '#ff7a8a', move: '#5ff2ff', body: '#5dff9b', element: '#ffb45e', weapon: '#d0a8ff', power: '#ffe05a' }[c.kind]);
 G.over = () => { endT = 1.9; endFn = lose; snd.play('lose'); };
 function halt() { G.state = 'menu'; inp.live = false; inp.flush(); inp.clearTouch(); document.exitPointerLock?.(); }
 function reward() {
@@ -77,10 +78,10 @@ function menu() {
 }
 
 // ---------- first-time tips ----------
-const TIPS = { touch: { move: 'Drag your <b>left thumb</b> to run', jump: 'Tap <b>Jump</b>, and tap again in the air to flip', swing: '<b>Hold Swing</b> to fly through the streets', perfect: 'Let go of <b>Swing</b> when the cable turns <b>gold</b>', attack: 'Tap <b>Attack</b> to launch at an enemy, and keep tapping', dash: 'Point at an enemy and tap <b>Dash</b> to race over', dodge: 'Tap <b>Dodge</b> just before a red attack lands', glide: '<b>Hold Jump</b> while falling to glide', combo: 'Mid-combo, tap <b>Slam</b> or <b>Dash</b> for a big hit', break: 'Enemies break free of plain attacks. Mix in <b>Slam</b> or <b>Dash</b>', rail: 'Land on a <b>green rail</b> to ride it', slam: 'High up? Tap <b>Slam</b>', wall: 'Push into a building to <b>run up it</b>' }, keys: { move: '<b>W A S D</b> to run', jump: 'Tap <b>Space</b> to jump, and again in the air to flip', swing: '<b>Hold Space</b> or <b>F</b> to swing', perfect: 'Let go of <b>Space</b> when the cable turns <b>gold</b>', attack: '<b>Left click</b> or <b>J</b> to launch at an enemy, and keep pressing', dash: 'Point at an enemy and press <b>Shift</b> to race over', dodge: '<b>C</b> just before a red attack lands', glide: '<b>Hold V</b> while falling to glide', combo: 'Mid-combo, <b>right click</b> or <b>Shift</b> for a big hit', break: 'Enemies break free of plain attacks. Mix in <b>slams</b> or <b>dashes</b>', rail: 'Land on a <b>green rail</b> to ride it', slam: 'High up? <b>Right click</b> or <b>K</b> to slam', wall: 'Push into a building to <b>run up it</b>' }, pad: { move: '<b>Left stick</b> to run', jump: 'Tap <b>A</b> to jump, and again in the air to flip', swing: '<b>Hold RT</b> to swing', perfect: 'Let go of <b>RT</b> when the cable turns <b>gold</b>', attack: '<b>X</b> to launch at an enemy, and keep pressing', dash: 'Point at an enemy and press <b>LT</b> to race over', dodge: '<b>B</b> just before a red attack lands', glide: '<b>Hold A</b> while falling to glide', combo: 'Mid-combo, <b>Y</b> or <b>LT</b> for a big hit', break: 'Enemies break free of plain attacks. Mix in <b>Y</b> or <b>LT</b>', rail: 'Land on a <b>green rail</b> to ride it', slam: 'High up? <b>Y</b> to slam', wall: 'Push into a building to <b>run up it</b>' } };
+const TIPS = { touch: { power: 'Tap a <b>gold button</b> for a weapon power, or hold it to charge', pull: '<b>Double tap Swing</b> to yank yourself forward or around a corner', move: 'Drag your <b>left thumb</b> to run', jump: 'Tap <b>Jump</b>, and tap again in the air to flip', swing: '<b>Hold Swing</b> to fly through the streets', perfect: 'Let go of <b>Swing</b> when the cable turns <b>gold</b>', attack: 'Tap <b>Attack</b> to launch at an enemy, and keep tapping', dash: 'Point at an enemy and tap <b>Dash</b> to race over', dodge: 'Tap <b>Dodge</b> just before a red attack lands', glide: '<b>Hold Jump</b> while falling to glide', combo: 'Mid-combo, tap <b>Slam</b> or <b>Dash</b> for a big hit', break: 'Enemies break free of plain attacks. Mix in <b>Slam</b> or <b>Dash</b>', rail: 'Land on a <b>green rail</b> to ride it', slam: 'High up? Tap <b>Slam</b>', wall: 'Push into a building to <b>run up it</b>' }, keys: { power: '<b>R</b> and <b>G</b> are weapon powers. Hold to charge', pull: '<b>Double tap F</b> to yank yourself forward or around a corner', move: '<b>W A S D</b> to run', jump: 'Tap <b>Space</b> to jump, and again in the air to flip', swing: '<b>Hold Space</b> or <b>F</b> to swing', perfect: 'Let go of <b>Space</b> when the cable turns <b>gold</b>', attack: '<b>Left click</b> or <b>J</b> to launch at an enemy, and keep pressing', dash: 'Point at an enemy and press <b>Shift</b> to race over', dodge: '<b>C</b> just before a red attack lands', glide: '<b>Hold V</b> while falling to glide', combo: 'Mid-combo, <b>right click</b> or <b>Shift</b> for a big hit', break: 'Enemies break free of plain attacks. Mix in <b>slams</b> or <b>dashes</b>', rail: 'Land on a <b>green rail</b> to ride it', slam: 'High up? <b>Right click</b> or <b>K</b> to slam', wall: 'Push into a building to <b>run up it</b>' }, pad: { power: '<b>LB</b> and <b>RB</b> are weapon powers. Hold to charge', pull: '<b>Double tap RT</b> to yank yourself forward or around a corner', move: '<b>Left stick</b> to run', jump: 'Tap <b>A</b> to jump, and again in the air to flip', swing: '<b>Hold RT</b> to swing', perfect: 'Let go of <b>RT</b> when the cable turns <b>gold</b>', attack: '<b>X</b> to launch at an enemy, and keep pressing', dash: 'Point at an enemy and press <b>LT</b> to race over', dodge: '<b>B</b> just before a red attack lands', glide: '<b>Hold A</b> while falling to glide', combo: 'Mid-combo, <b>Y</b> or <b>LT</b> for a big hit', break: 'Enemies break free of plain attacks. Mix in <b>Y</b> or <b>LT</b>', rail: 'Land on a <b>green rail</b> to ride it', slam: 'High up? <b>Y</b> to slam', wall: 'Push into a building to <b>run up it</b>' } };
 const seen = new Set(store.get('tips', [])); let tip = null, tipT = 0;
 function tutStart() { tip = null; tipT = 1.6; ui.hint(''); }
-function tutNext(dt) { tipT -= dt; if (tip) { if (tip === 'move' && Math.hypot(inp.mx, inp.my) > 0.5) G.tut('move'); else if (tipT < -8) { tip = null; tipT = 2; ui.hint(''); } return; } if (tipT > 0) return; const o = ['move', 'jump', 'swing', 'attack', 'combo', 'dodge', 'dash', 'perfect', 'glide', 'rail', 'wall', 'slam'].find((k) => !seen.has(k)); if (!o || G.stage.done) { ui.hint(''); return; } tip = o; tipT = 0; ui.hint(TIPS[inp.dev][o]); }
+function tutNext(dt) { tipT -= dt; if (tip) { if (tip === 'move' && Math.hypot(inp.mx, inp.my) > 0.5) G.tut('move'); else if (tipT < -8) { tip = null; tipT = 2; ui.hint(''); } return; } if (tipT > 0) return; const o = ['move', 'jump', 'swing', 'attack', 'power', 'pull', 'combo', 'dodge', 'dash', 'perfect', 'glide', 'rail', 'wall', 'slam'].find((k) => !seen.has(k)); if (!o || G.stage.done) { ui.hint(''); return; } tip = o; tipT = 0; ui.hint(TIPS[inp.dev][o]); }
 G.tut = (k) => { if (!seen.has(k)) { seen.add(k); store.set('tips', [...seen]); } if (tip === k) { tip = null; tipT = 1.1; ui.hint(''); } };
 G.onDevice = () => { if (tip) ui.hint(TIPS[inp.dev][tip]); };
 
@@ -93,7 +94,7 @@ function sim(real) {
   const eng = P.engage > 0 || P.state === 'zip' ? 0.74 : hs(P.vel) > 24 ? 1.09 : 1; G.tempo += (eng - G.tempo) * (1 - Math.exp(-real * (eng < G.tempo ? 16 : 6))); k *= G.tempo; pk *= G.tempo < 1 ? 1 - (1 - G.tempo) * 0.6 : G.tempo;
   const w = real * k, pd = real * pk, n = Math.max(1, Math.ceil(Math.max(w, pd) / (1 / 80))), dt = w / n, pdt = pd / n;
   for (let i = 0; i < n; i++) {
-    G.time += dt; P.update(pdt, inp); G.stage.update(dt); for (let j = G.enemies.length - 1; j >= 0; j--) if (!G.enemies[j].update(dt)) G.enemies.splice(j, 1); for (let j = G.big.length - 1; j >= 0; j--) if (!G.big[j].update(dt)) G.big.splice(j, 1); updateOrbs(dt); if (P.dead) continue;
+    G.time += dt; P.update(pdt, inp); G.stage.update(dt); for (let j = G.enemies.length - 1; j >= 0; j--) if (!G.enemies[j].update(dt)) G.enemies.splice(j, 1); for (let j = G.big.length - 1; j >= 0; j--) if (!G.big[j].update(dt)) { G.big[j].hide?.free(); G.big.splice(j, 1); } updateOrbs(dt); if (P.dead) continue;
     for (let j = G.pickups.length - 1; j >= 0; j--) { const q = G.pickups[j]; q.t += dt; o.subVectors(P.pos, q.pos); const D = o.length(); if (q.t > 0.5) q.pos.addScaledVector(o, Math.min(1, dt * (2.5 + q.t * 3))); if (q.t > 0.5 && D < 2.6 && !G.stage.done) { G.pickups.splice(j, 1); bonusPick(); return; } if (G.stage.done) G.pickups.splice(j, 1); }
   }
 }
@@ -104,8 +105,8 @@ function drawItems() { const P = G.player.pos; for (const q of G.items) { if (q.
 const SHARD = [0.25, 0.95, 1, 1];
 function draw(real) {
   const P = G.player; G.city.update(cam.pos, G.state === 'title' ? o.set(0, -999, 0) : P.pos); batch.U.uTime.value = G.time; batch.begin();
-  if (G.state !== 'title') { P.draw(batch, G.state === 'play' ? real : 0); for (const e of G.enemies) e.draw(batch); for (const b of G.big) b.draw(batch); for (const q of G.pickups) { orb(q.pos, 0.9, [1, 0.72, 0.15, 1], C.gold, q.t); fx.glow(o.copy(q.pos).setY(q.pos.y + 2.4), 0.6, C.gold, 1, 3, true, 0.035); } for (const q of G.pups) { orb(q.pos, 1.05, [q.c.r, q.c.g, q.c.b, 1], q.c, q.t); fx.glow(o.copy(q.pos).setY(q.pos.y + 2.8), 0.6, q.c, 1, 3, true, 0.035); } drawItems(); fx.drawGoo(batch, G.state === 'play' ? real * G.slow * (G.stop > 0 ? 0.1 : 1) : 0); const s = P.soft; if (s && s.alive && !P.dead && P.state !== 'strike') fx.glow(P.state === 'zip' ? P.target?.pos || s.pos : s.pos, (s.rad || 1) * 1.9, C.hero, 0.9, 1, true, 0.026); }
-  fx.update(G.state === 'play' ? real * G.slow : 0); fx.end(); batch.end(); const sp = G.state === 'play' ? clamp((P.vel.length() - 34) / 40, 0, 1) : 0; post.fin.uniforms.sp.value += (sp - post.fin.uniforms.sp.value) * Math.min(1, real * 6); post.render(scene, cam.c, !G.low);
+  if (G.state !== 'title') { P.draw(batch, G.state === 'play' ? real : 0); for (const e of G.enemies) e.draw(batch); for (const b of G.big) b.draw(batch); for (const q of G.pickups) { orb(q.pos, 0.9, [1, 0.72, 0.15, 1], C.gold, q.t); fx.glow(o.copy(q.pos).setY(q.pos.y + 2.4), 0.6, C.gold, 1, 3, true, 0.035); } for (const q of G.pups) { fx.lamp(q.pos, q.c, 3, 16); orb(q.pos, 1.05, [q.c.r, q.c.g, q.c.b, 1], q.c, q.t); fx.glow(o.copy(q.pos).setY(q.pos.y + 2.8), 0.6, q.c, 1, 3, true, 0.035); } drawItems(); fx.drawGoo(batch, G.state === 'play' ? real * G.slow * (G.stop > 0 ? 0.1 : 1) : 0); const s = P.soft; if (s && s.alive && !P.dead && P.state !== 'strike' && P.state !== 'power') fx.glow(P.state === 'zip' ? P.target?.pos || s.pos : s.pos, (s.rad || 1) * 1.9, C.hero, 0.9, 1, true, 0.026); }
+  fx.update(G.state === 'play' ? real * G.slow : 0); fx.end(); batch.end(); const sp = G.state === 'play' ? clamp((P.vel.length() - 34) / 40, 0, 1) : 0; post.fin.uniforms.sp.value += (sp - post.fin.uniforms.sp.value) * Math.min(1, real * 6); fx.relight(cam.pos); post.mir.uniforms.half_.value = G.city.half; post.mir.uniforms.wet.value = (G.city.rain ? 1.35 : 0.8) * (1 - G.city.theme.light * 0.75); post.mir.uniforms.time.value = G.time % 100; post.shadow(batch.bodies.sh, G.state === 'title' ? cam.pos : P.pos, LU, !G.low && G.state !== 'title'); post.render(scene, cam.c, !G.low);
 }
 export function frame(real) {
   G.real += real; inp.poll(real); fx.begin();
@@ -120,4 +121,4 @@ addEventListener('pointerdown', () => snd.start(), true); addEventListener('keyd
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && inp.dev === 'keys' && G.state === 'play') G.pause(); }); // Esc on a computer
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
 G.saveOpt(); menu(); fit(); requestAnimationFrame(loop);
-window.NC = { post, batch, Enemy, POSES, G, frame, begin, freshRun, load, inp, PLAN, THREE, gl, rand, seen, take }; // for testing from the console
+window.NC = { post, batch, Enemy, POSES, G, frame, begin, freshRun, load, inp, PLAN, THREE, gl, rand, seen, take, cam }; // for testing from the console
