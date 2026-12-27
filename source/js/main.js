@@ -12,7 +12,8 @@ import { Stage, PLAN, endlessPlan, explorePlan } from './stages.js';
 import { UI, time } from './ui.js';
 import { Post } from './post.js';
 import { LU } from './body.js';
-import { DIFF, offer, take, WEAPONS } from './upgrades.js';
+import { DIFF, offer, take, WEAPONS, upgrade } from './upgrades.js';
+import { SIG } from './arms.js';
 
 const root = document.getElementById('g'), canvas = document.getElementById('c');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('nc.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { v === null ? localStorage.removeItem('nc.' + k) : localStorage.setItem('nc.' + k, JSON.stringify(v)); } catch { /* private mode: play without saving */ } } };
@@ -43,7 +44,7 @@ G.score = (n) => { if (G.run) G.run.score += Math.round(n * (1 + (G.player?.styl
 G.pause = () => { if (G.state !== 'play' || G.player.dead) return; G.state = 'pause'; inp.live = false; inp.flush(); inp.clearTouch(); document.exitPointerLock?.(); ui.pause({ res: resume, quit: () => { menu(); } }); };
 function resume() { ui.play(true); G.state = 'play'; inp.flush(); inp.live = true; last = performance.now(); }
 
-const freshRun = (mode) => ({ v: 2, mode, diff: G.opt.diff, stage: 0, hp: 100, drive: 0, levels: {}, weapons: ['fists'], weapon: 'fists', score: 0, time: 0, kills: 0 });
+const freshRun = (mode) => ({ v: 3, mode, diff: G.opt.diff, stage: 0, hp: 100, drive: 0, levels: {}, weapon: 'fists', path: false, elem: null, elem2: null, score: 0, time: 0, kills: 0 });
 function theme(p) { return G.opt.look === 'auto' ? p.theme || 'neon' : G.opt.look; }
 function build(p, seed) { G.city?.dispose(); G.hide?.free(); G.hide = null; G.city = new City(seed ?? (Math.random() * 1e9) | 0, { n: p.n, theme: theme(p), arena: p.arena, rain: G.opt.look === 'auto' && (p.rain ?? Math.random() < 0.3) }); scene.add(G.city.group); const T = G.city.theme, U = batch.U; U.uSunC.value.set(T.sunC); U.uSkyC.value.set(T.skyC); U.uGndC.value.set(T.gndC); U.uHorC.value.set(T.hor); if (G.setGrade) G.setGrade(T); }
 
@@ -61,20 +62,21 @@ function load() {
 let endT = -1, endFn = null;
 G.cleared = (wait) => { endT = wait; endFn = reward; const ok = G.stage.t < (G.stage.p.par || 0); G.bonus = ok; if (ok) setTimeout(() => ui.pop('Speed bonus', 'gold'), 500); };
 const cards = (o) => { o.menu = () => ui.pause({ title: 'Menu', back: 'Back', res: () => cards(o), quit: () => menu() }); ui.cards(o); };
-const gotIt = (c) => ui.banner(c.name, c.text, { fight: '#ff7a8a', move: '#5ff2ff', body: '#5dff9b', element: '#ffb45e', weapon: '#d0a8ff', power: '#ffe05a' }[c.kind]);
+const gotIt = (c) => ui.banner(c.name, c.text.replace(/<[^>]+>/g, '').split('. ').slice(0, 1).join('. ').replace(/\.$/, ''), { fight: '#ff7a8a', move: '#5ff2ff', body: '#5dff9b', element: '#ffb45e', weapon: '#d0a8ff', power: '#ffe05a' }[c.kind]);
+G.sigName = (el, b) => SIG[el]?.[b]?.[0] || '';
 G.over = () => { endT = 1.9; endFn = lose; snd.play('lose'); };
 function halt() { G.state = 'menu'; inp.live = false; inp.flush(); inp.clearTouch(); document.exitPointerLock?.(); }
 function reward() {
   halt(); const R = G.run, S = G.player.st, st = G.stage, boss = st.p.kind === 'boss'; R.time += st.t; R.kills += G.stats.kills; const rank = clamp(Math.round(G.stats.style - (G.stats.hurt > 60 ? 1 : 0)), 0, 6); G.score(500 + (G.bonus ? 500 : 0) + rank * 150 + (boss ? 1500 : 0)); R.hp = Math.min(S.maxHp, R.hp + S.maxHp * (boss ? 0.6 : 0.25) + (G.bonus ? 15 : 0));
   if (R.mode === 'run' && R.stage === PLAN.length - 1) { best(); store.set('run', null); snd.mode = 'menu'; ui.end({ title: 'The city is yours', text: 'You beat all fourteen stages and all three bosses.', stats: [['points', R.score.toLocaleString()], ['time', time(R.time)], ['knockouts', R.kills], ['difficulty', DIFF[R.diff].name]], again: 'Keep going in endless', onAgain: () => { R.mode = 'endless'; R.stage = 14; R.hp = S.maxHp; cityWave = -1; load(); }, menu }); return; }
-  let left = boss ? 2 : 1; const word = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'][rank]; const ask = (first) => cards({ title: first ? (boss ? `${st.p.boss === 'rival' ? 'Vanta' : st.p.boss === 'serpent' ? 'The Leviathan' : 'The Colossus'} is down` : 'Stage clear') : 'Pick one more', sub: left > 1 ? 'Boss reward: pick two upgrades' : G.bonus && !boss ? 'Speed bonus: one extra choice and more health' : '', stats: first ? [['time', time(st.t)], ['knockouts', G.stats.kills], ['best style', word], ['longest combo', G.player.maxCombo]] : null, cards: offer(R, G.bonus ? 4 : 3, R.stage === 0 ? 0 : R.weapons.length === 1 ? 0.75 : 0.22), pick: (c) => { take(R, c); G.player.refresh(); if (--left > 0) ask(false); else { R.stage++; load(); setTimeout(() => { if (G.state === 'play') gotIt(c); }, 2700); } } }); ask(true);
+  let left = boss ? 2 : 1; const word = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'][rank]; const ask = (first) => cards({ title: first ? (boss ? `${st.p.boss === 'rival' ? 'Vanta' : st.p.boss === 'serpent' ? 'The Leviathan' : 'The Colossus'} is down` : 'Stage clear') : 'Pick one more', sub: left > 1 ? 'Boss reward: pick two upgrades' : G.bonus && !boss ? 'Speed bonus: one extra choice and more health' : '', stats: first ? [['time', time(st.t)], ['knockouts', G.stats.kills], ['best style', word], ['longest combo', G.player.maxCombo]] : null, cards: offer(R, G.bonus ? 4 : 3), pick: (c) => { take(R, c); G.player.refresh(); if (--left > 0) ask(false); else { R.stage++; load(); setTimeout(() => { if (G.state === 'play') gotIt(c); }, 2700); } } }); ask(true);
 }
-function bonusPick() { halt(); snd.play('pick'); cards({ title: 'Elite reward', sub: 'Pick one and get back in there', cards: offer(G.run, 2, 0.35), pick: (c) => { take(G.run, c); G.player.refresh(); G.player.inv = 1.2; resume(); gotIt(c); fx.ring(G.player.pos, 14, C.gold, 0.6); G.player.pup.flash = 1; } }); }
+function bonusPick() { halt(); snd.play('pick'); cards({ title: 'Elite reward', sub: 'Pick one and get back in there', cards: offer(G.run, 2), pick: (c) => { take(G.run, c); G.player.refresh(); G.player.inv = 1.2; resume(); gotIt(c); fx.ring(G.player.pos, 14, C.gold, 0.6); G.player.pup.flash = 1; } }); }
 function best() { const R = G.run, b = store.get('best', {}); if (R.mode !== 'free') { if (R.score > (b.score || 0)) b.score = R.score; if (R.mode === 'endless') b.wave = Math.max(b.wave || 0, R.stage + 1); store.set('best', b); } return b; }
 function lose() { halt(); const R = G.run; if (R.mode === 'run') store.set('run', null); R.time += G.stage.t; R.kills += G.stats.kills; const b = best(); snd.mode = 'menu'; ui.end({ title: 'Knocked out', text: R.mode === 'endless' ? `You reached wave ${R.stage + 1}. Best is ${b.wave}.` : R.mode === 'explore' ? `You were searching city ${R.stage + 1}, ${G.stage.p.name}.` : `You reached stage ${R.stage + 1} of ${PLAN.length}, ${G.stage.p.name}.`, stats: [['points', R.score.toLocaleString()], ['time', time(R.time)], ['knockouts', R.kills], ['longest combo', G.player.maxCombo]], again: 'Run it back', onAgain: () => begin(freshRun(R.mode)), menu }); }
 function menu() {
   halt(); G.state = 'title'; ui.play(false); ui.hint(''); snd.mode = 'menu'; G.enemies.length = G.big.length = G.orbs.length = G.pickups.length = G.items.length = G.pups.length = 0; G.stage = null; fx.reset(); fx.scarf.visible = false; build({ n: 9, theme: ['neon', 'royal', 'acid'][(Math.random() * 3) | 0] }); G.city.U.uHero.value.set(0, -999, 0);
-  let s = store.get('run', null); if (s && (s.v !== 2 || !PLAN[s.stage] || !WEAPONS[s.weapon] || !DIFF[s.diff])) s = null; ui.title({ best: store.get('best', {}), save: s, go: () => begin(s), new: () => begin(freshRun('run')), end: () => begin(freshRun('endless')), exp: () => begin(freshRun('explore')), free: () => begin(freshRun('free')) });
+  let s = store.get('run', null); if (s) s = upgrade(s); if (s && (s.v !== 3 || !PLAN[s.stage] || !WEAPONS[s.weapon] || !DIFF[s.diff])) s = null; ui.title({ best: store.get('best', {}), save: s, go: () => begin(s), new: () => begin(freshRun('run')), end: () => begin(freshRun('endless')), exp: () => begin(freshRun('explore')), free: () => begin(freshRun('free')) });
 }
 
 // ---------- first-time tips ----------
@@ -121,4 +123,4 @@ addEventListener('pointerdown', () => snd.start(), true); addEventListener('keyd
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && inp.dev === 'keys' && G.state === 'play') G.pause(); }); // Esc on a computer
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
 G.saveOpt(); menu(); fit(); requestAnimationFrame(loop);
-window.NC = { post, batch, Enemy, POSES, G, frame, begin, freshRun, load, inp, PLAN, THREE, gl, rand, seen, take, cam }; // for testing from the console
+window.NC = { ARMS: { WEAPONS, SIG }, post, batch, Enemy, POSES, G, frame, begin, freshRun, load, inp, PLAN, THREE, gl, rand, seen, take, cam }; // for testing from the console

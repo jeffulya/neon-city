@@ -19,6 +19,7 @@ const GEO = {
   blade: lathe([[0, 0.001, 0.001], [0, 1, 1], ...steps(14, (t) => [0.02 + t * 0.9, 0.95 - 0.35 * t, 1 - 0.25 * t, 0, -0.55 * t * t]), [1, 0.05, 0.05, 0, -0.95]], 12),
 };
 
+const METAL = [0.09, 0.1, 0.15, 0], hd2 = new THREE.Matrix4(), ra = V(), rb = V(), rc = V();
 const STRIDE = 28, CAP = 220;
 export class Batch {
   constructor(scene) {
@@ -121,6 +122,15 @@ export const MOVES = {
     M(slA, slB, { arc: 'h', spin: 1 }), M(slB, slA, { arc: 'h2', spin: -1 }), M(chA, chB, { arc: 'down', flip: 1 }), M(slA, slB, { arc: 'h', spin: 2 }),
   ],
 };
+const thA = { rp: 0.1, sp: 0.4, st: -1.1, RA: -0.6, RO: 0.4, RE: 2.1, LA: 1.4, LE: 0.5, LH: 1.0, LK: 1.4, RH: -0.6, RK: 0.9, RW: 1.5, y: -0.18 }, thB = { rp: 0.65, sp: 0.15, st: 1.1, RA: 1.6, RO: 0, RE: 0, LA: 0.1, LO: 1.0, LE: 0.5, LH: 1.4, LK: 1.2, RH: -1.05, RK: 0.15, RW: 1.55, y: -0.12 };
+const gA = { rp: 0.5, sp: 0.7, st: -1.2, RA: -0.7, RO: 0.8, RE: 0.2, LA: 0.3, LE: 0.9, LH: 1.1, LK: 1.5, RH: -0.3, RK: 1.1, RW: 0.2, y: -0.3 }, gB = { rp: -0.4, sp: -0.5, st: 1.0, RA: 2.8, RO: 0.2, RE: 0.1, LA: 2.1, LO: 0.4, LE: 0.4, LH: -0.4, LK: 0.2, RH: 1.2, RK: 1.0, RW: 1.3, y: 0.12 };
+const xA = { rp: -0.15, sp: -0.45, LA: 1.5, LO: 1.7, LE: 0.5, RA: 1.5, RO: 1.7, RE: 0.5, LH: 0.9, LK: 1.2, RH: -0.6, RK: 0.8, RW: 0.6, y: -0.1 }, xB = { rp: 0.5, sp: 0.5, LA: 1.35, LO: -0.5, LE: 0.15, RA: 1.2, RO: -0.5, RE: 0.15, LH: 1.2, LK: 1.2, RH: -0.9, RK: 0.3, RW: 1.3 };
+Object.assign(MOVES, {
+  dual: [M(slA, slB, { arc: 'h' }), M(mirror(slA), mirror(slB), { arc: 'h2' }), M(xA, xB, { arc: 'h' }), M(slA, slB, { arc: 'h', spin: 1 }), M(mirror(upA), mirror(upB), { arc: 'up' }), M(kickA, kickB, { arc: 'h2', spin: 1 }), M(xA, xB, { arc: 'down', flip: 1 }), M(mirror(slA), mirror(slB), { arc: 'h2', spin: -2 })],
+  pole: [M(thA, thB, { arc: 'jab' }), M(slA, slB, { arc: 'h', spin: 1 }), M(slB, slA, { arc: 'h2' }), M(kickA, kickB, { arc: 'h', spin: 1 }), M(gA, gB, { arc: 'up' }), M(slA, slB, { arc: 'h', spin: 2 }), M(thA, thB, { arc: 'jab', spin: 1 }), M(chA, chB, { arc: 'down', flip: 1 })],
+  heavy: [M(slA, slB, { arc: 'h' }), M(gA, gB, { arc: 'up' }), M(chA, chB, { arc: 'down' }), M(slB, slA, { arc: 'h2', spin: -1 }), M(chA, chB, { arc: 'down', flip: 1 }), M(gA, gB, { arc: 'up', spin: 1 })],
+  lash: [M(slA, slB, { arc: 'h' }), M(slB, slA, { arc: 'h2' }), M(gA, gB, { arc: 'up' }), M(slA, slB, { arc: 'h', spin: 1 }), M(chA, chB, { arc: 'down' }), M(xA, xB, { arc: 'h', spin: -1 }), M(slB, slA, { arc: 'h2', spin: -2 })],
+});
 // In the air there is nothing to stand on: the whole body throws itself into each hit, legs trailing and folding.
 const ap = { rp: 0.75, sp: -0.35, st: -1.0, RA: -0.7, RO: 0.9, RE: 2.1, LA: 1.4, LO: 0.6, LE: 0.4, LH: 0.3, LK: 1.8, RH: -0.75, RK: 1.3, hp: -0.55, LF: 1, RF: 1 }, bp = { rp: 1.3, sp: 0.1, st: 1.0, RA: 1.8, RO: 0, RE: 0, LA: -0.8, LO: 0.8, LE: 0.8, LH: -0.6, LK: 0.45, RH: 0.55, RK: 1.8, hp: -1.05, LF: 1.1, RF: 1.1 };
 const ak = { rp: 0.2, sp: 0.7, st: -0.4, LA: 1.0, LO: 1.0, LE: 1.4, RA: 0.4, RO: 1.0, RE: 1.4, RH: 1.9, RK: 2.2, LH: 1.5, LK: 2.1, LF: 1, RF: 0.6 }, bk = { rp: -1.15, sp: 0.15, st: 0.45, LA: -0.1, LO: 1.5, LE: 0.3, RA: -0.6, RO: 1.4, RE: 0.4, RH: 1.6, RK: 0, LH: 1.15, LK: 2.1, hp: 0.85, LF: 1, RF: 0.2 };
@@ -131,8 +141,10 @@ export const AIR = {
   fists: [M(ap, bp, { arc: 'jab' }), M(mirror(ap), mirror(bp), { arc: 'jab', tw: 0 }), M(ak, bk, { arc: 'jab' }), M(aw, bw, { arc: 'h', spin: 1 }), M(ap, bp, { arc: 'jab', tw: 1 }), M(mirror(aw), mirror(bw), { arc: 'h2', spin: -1 })],
   blade: [M(as, bs, { arc: 'h' }), M(bs, as, { arc: 'h2' }), M(as, bs, { arc: 'h', spin: 1 }), M(aw, bw, { arc: 'h', spin: 1 }), M(as, bs, { arc: 'up', tw: 1 }), M(bs, as, { arc: 'h2', spin: -1 })],
 };
+Object.assign(AIR, { dual: [M(as, bs, { arc: 'h' }), M(mirror(as), mirror(bs), { arc: 'h2' }), M(aw, bw, { arc: 'h', spin: 1 }), M(mirror(as), mirror(bs), { arc: 'h2', tw: 1 }), M(ak, bk, { arc: 'jab' })], pole: [M(ap, bp, { arc: 'jab' }), M(as, bs, { arc: 'h', spin: 1 }), M(bs, as, { arc: 'h2', tw: 1 }), M(aw, bw, { arc: 'h', spin: 2 }), M(as, bs, { arc: 'up' })], heavy: [M(as, bs, { arc: 'h', spin: 1 }), M(bs, as, { arc: 'h2', spin: -1 }), M(as, bs, { arc: 'up', tw: 1 })], lash: [M(as, bs, { arc: 'h' }), M(bs, as, { arc: 'h2' }), M(as, bs, { arc: 'h', spin: 1 }), M(bs, as, { arc: 'h2', tw: 1 })] });
 export const AIRFIN = M(ad, bd, { arc: 'down', flip: 1 });
 export const FINISH = { fists: M(kickA, kickB, { arc: 'h', spin: 1 }), blade: M(slA, slB, { arc: 'h', spin: 1.0 }) };
+Object.assign(FINISH, { dual: M(xA, xB, { arc: 'h', spin: 1 }), pole: M(slA, slB, { arc: 'h', spin: 2 }), heavy: M(chA, chB, { arc: 'down', flip: 1 }), lash: M(slA, slB, { arc: 'h', spin: 2 }) });
 export const LAUNCH = M(upA, upB, { arc: 'up' });
 export const SPIKE = M(chA, { ...chB, rp: 0.85, sp: 0.8 }, { arc: 'down', flip: 1 });
 export const SLAM = pose({ LF: 0.6, RF: 0.6, rp: 0.6, sp: 0.5, RA: 2.7, RO: 0.1, RE: 0.4, LA: 2.7, LO: 0.1, LE: 0.4, LH: 1.2, LK: 1.8, RH: 1.0, RK: 1.8, RW: 0.6 });
@@ -200,9 +212,9 @@ export class Puppet {
   mirrored(p, on) { if (!on) return p; const o = this.tm2; for (let i = 0; i < NK; i++) o[i] = p[SWAP[i]] * NEG[i]; return o; }
   // Play an attack at progress u (0..1): a slow coil, then everything releases at once and overshoots, like a whip.
   attack(m, u) {
-    const t = this.tmp, A = m.a, B = m.b, r0 = this.soft ? 0.19 : 0.3, r1 = this.soft ? 0.27 : 0.4; if (u < r0) { const w = smooth(u / r0); for (let i = 0; i < NK; i++) t[i] = A[i] - (B[i] - A[i]) * 0.22 * w; this.k = this.soft ? 44 : 34; }
+    const t = this.tmp, A = m.a, B = m.b, r0 = this.soft ? 0.19 : 0.3, r1 = this.soft ? 0.27 : 0.4; if (u < r0) { const w = smooth(u / r0); for (let i = 0; i < NK; i++) t[i] = A[i] - (B[i] - A[i]) * (this.soft ? 0.42 : 0.22) * w; this.k = this.soft ? 44 : 34; }
     else if (u < r1) { const w = ((u - r0) / (r1 - r0)) ** 2; for (let i = 0; i < NK; i++) t[i] = A[i] + (B[i] - A[i]) * (0.3 + w); this.k = 84; }
-    else { const q = u - r1, f = 0.25 * Math.exp(-q * 9) * Math.cos(q * 26) - smooth((u - 0.62) / 0.38) * 0.5; for (let i = 0; i < NK; i++) t[i] = B[i] + (B[i] - A[i]) * f; this.k = u < 0.5 && this.soft ? 72 : 46; }
+    else { const q = u - r1, f = (this.soft ? 0.48 : 0.25) * Math.exp(-q * 9) * Math.cos(q * 26) - smooth((u - 0.62) / 0.38) * (this.soft ? 0.1 : 0.5), rs = this.soft ? smooth((u - 0.55) / 0.3) * 0.8 : 0, I = POSES.idle; for (let i = 0; i < NK; i++) { const e = B[i] + (B[i] - A[i]) * f; t[i] = e + (I[i] - e) * rs; } this.k = u < 0.5 && this.soft ? 72 : 46; }
     this.ref = t; const e = u < 0.3 ? -0.05 * smooth(u / 0.3) : u < 0.55 ? -0.05 + 0.95 * (1 - (1 - (u - 0.3) / 0.25) ** 2.4) : 0.9 + 0.1 * smooth((u - 0.55) / 0.35); this.spin = -m.spin * Math.PI * 2 * e; this.flip = m.flip * Math.PI * 2 * e; this.tw = (m.tw || 0) * Math.PI * 2 * e;
     const l0 = this.soft ? 0.25 : 0.32, q = u < l0 ? -0.16 * smooth(u / l0) : Math.exp(-Math.max(0, u - 0.36) * 11) * Math.cos((u - 0.38) * 17) * (this.soft ? 1.25 : 1); this.lash = q; this.limb = m.limb ??= limbOf(m);
   }
@@ -263,13 +275,29 @@ export class Puppet {
   }
   // Standing still is never still: a slow sway that travels up from the hips to the hands.
   sway(dt) { this.clock += dt * 1.9; const c = this.clock, t = this.tmp; t.set(POSES.idle); t[IX.y] += Math.sin(c * 2) * 0.022; t[IX.hy] += Math.sin(c * 0.7) * 0.12; t[IX.sr] = Math.sin(c) * 0.09; t[IX.rr] = -Math.sin(c) * 0.045; t[IX.st] += Math.sin(c - 0.6) * 0.1; t[IX.sp] += Math.sin(c * 2 - 0.8) * 0.05; for (const [k, o] of [['L', 0], ['R', 1.4]]) { t[IX[k + 'A']] += Math.sin(c - 1.1 - o) * 0.16; t[IX[k + 'O']] += Math.sin(c * 0.9 - 1.5 - o) * 0.12; t[IX[k + 'E']] += Math.sin(c - 2 - o) * 0.28; } this.ref = t; this.k = 9; }
+  // Build a weapon out of its parts at a point in space.
+  build(B, hold, W, o, fl, fd) { for (const [g, x, y, z, w, h, d, c, t] of W.parts) { q1.setFromAxisAngle(X, t || 0); mt.compose(v1.set(x, y, z), q1, v2.set(w, h, d)); B.push(g, mo.multiplyMatrices(hold, mt), c === 'g' ? W.col : METAL, c === 'g' ? W.col : o, fl, fd); } q1.identity(); }
+  free(B, p, q, size) { const L = this.look, W = L.weapon; if (!W?.parts) return; const S = this.scale * size; hold.compose(p, q, v2.set(S, S, S)); this.build(B, hold, W, L.out, 0, 1); }
+  // Weapons in hand. Whips, chains and jointed staffs are real ropes that crack toward whatever you hit.
+  arm(B, W, o, fl, fd) {
+    const Z = W.size || 1; (W.dual ? [-1, 1] : [-1]).forEach((s, hi) => {
+      q1.setFromAxisAngle(X, Math.PI / 2 + (s < 0 ? this.cur[IX.RW] : 0.9)); hold.multiplyMatrices(this.m[s < 0 ? 8 : 5], mt.compose(v1.set(0, -0.075, 0.012), q1, v2.set(Z, Z, Z))); q1.identity(); const base = hd2.copy(hold); this.build(B, base, W, o, fl, fd); const R = W.rope; if (!R) return;
+      const S = this.scale * Z, N = R.n, T = this.gel?.t ?? 0, K = (this.rope ||= [])[hi] ||= { p: Array.from({ length: N }, () => V()), o: Array.from({ length: N }, () => V()), t: T, x: 0, w: 0 }; if (K.p.length !== N) { this.rope[hi] = null; return; } const dt = Math.min(0.04, T - K.t); K.t = T; const top = ra.set(0, Math.max(...W.parts.map((p) => p[2] + (p[0] === 'octa' || p[0] === 'box' || p[0] === 'ring' ? 0 : p[5]))), 0).applyMatrix4(base), dir = rb.set(0, 1, 0).transformDirection(base), seg = (R.len * S) / (N - 1); if (K.p[0].distanceTo(top) > 12) K.p.forEach((p, i) => { p.copy(top).addScaledVector(dir, i * seg); K.o[i].copy(p); });
+      const to = this.lashTo; K.w += ((to ? 1 : 0) - K.w) * Math.min(1, dt * (to ? 34 : 9)); if (to) (K.q ||= V()).copy(to); K.p[0].copy(top);
+      if (dt > 0) for (let i = 1; i < N; i++) { const p = K.p[i], q = K.o[i]; v1.subVectors(p, q).multiplyScalar(0.93); q.copy(p); p.add(v1).addScaledVector(dir, i < 3 ? dt * 3 : 0); p.y -= dt * dt * 30; if (K.w > 0.02) { const u = i / (N - 1); v2.lerpVectors(top, K.q, u); v2.y += Math.sin(u * 3.14) * (0.5 + 0.8 * Math.sin(T * 26 - u * 7)) * (1 - 0.5 * u); v2.addScaledVector(rc.crossVectors(dir, v1.set(0, 1, 0)), Math.sin(u * 6.28 - T * 22) * 0.5 * (1 - u)); p.lerp(v2, K.w * 0.55); } }
+      const far = K.w > 0.05 ? Math.max(seg, (K.q.distanceTo(top) / (N - 1)) * 1.08) : seg; for (let k = 0; k < 4; k++) for (let i = 1; i < N; i++) { v1.subVectors(K.p[i], K.p[i - 1]); const d = v1.length() || 1e-4; if (d > far || !R.seg && d < seg * 0.4) K.p[i].copy(K.p[i - 1]).addScaledVector(v1, Math.min(d, far) / d); }
+      const lay = (g, a, b, w, d, c) => { v1.subVectors(b, a); const l = v1.length() || 1e-4; q2.setFromUnitVectors(Y, v1.multiplyScalar(1 / l)); mt.compose(a, q2, v2.set(w, l, d)); B.push(g, mt, c, W.col, fl, fd); };
+      for (let i = 1; i < N; i++) { const a = K.p[i - 1], b = K.p[i], w = R.w * S * (1.25 - (0.7 * i) / N); if (R.link) { lay('rod', a, b, w * 0.6, w * 0.6, METAL); const [g, lw, ll, c] = R.link; v1.subVectors(b, a).normalize(); q2.setFromUnitVectors(Y, v1); mt.compose(a, q2, v2.set(lw * S, ll * S, lw * S * (g === 'blade' ? 0.3 : 1))); B.push(g, mt, c === 'g' ? W.col : METAL, W.col, fl, fd); } else if (R.seg) lay('rod', a, b, w, w, i % 3 ? METAL : W.col); else lay('rod', a, b, w, w, W.col); }
+      if (R.end) { const [g, w, l, c] = R.end, a = K.p[N - 1]; v1.subVectors(a, K.p[N - 2]).normalize(); q2.setFromUnitVectors(Y, v1); mt.compose(g === 'octa' ? v2.copy(a).addScaledVector(v1, l * S * 0.4) : a, q2, rc.set(w * S, l * S, g === 'blade' ? w * S * 0.4 : w * S)); B.push(g, mt, c === 'g' ? W.col : METAL, W.col, fl, fd); this.tip = (this.tip || V()).copy(a); }
+    });
+  }
   snapshot(pos) { this.solve(pos); return this.m.map((m) => m.clone()); }
 
   draw(B, pos, fadeOverride) {
     const L = this.look, fl = this.flash, fd = fadeOverride ?? this.fade, o = L.out, k = Math.min(2.2, o[3]); this.solve(pos); if (fd <= 0.02) return;
     if (this.soft) B.bodies.gel.show(this.gel, this.scale, L, fl, fd, this.pw || 0); B.bodies.add(this.type, this.m, { a: L.col, b: L.col2, glow: L.glow, rim: [o[0] * k, o[1] * k, o[2] * k], flash: fl, fade: fd, add: L.add || 0 });
     const put = (g, m, x, y, z, sx, sy, sz, cc) => { mt.compose(v1.set(x, y, z), q1, v2.set(sx, sy, sz)); B.push(g, mo.multiplyMatrices(m, mt), cc, o, fl, fd); };
-    if (L.weapon) for (const s of L.weapon.dual ? [-1, 1] : [-1]) {
+    if (L.weapon?.parts) { if (!this.away) this.arm(B, L.weapon, o, fl, fd); } else if (L.weapon) for (const s of L.weapon.dual ? [-1, 1] : [-1]) {
       const W = L.weapon; q1.setFromAxisAngle(X, Math.PI / 2 + (s < 0 ? this.cur[IX.RW] : 0.9)); hold.multiplyMatrices(this.m[s < 0 ? 8 : 5], mt.compose(v1.set(0, -0.075, 0.012), q1, one)); q1.identity();
       if (W.kind === 'staff') { put('rod', hold, 0, -W.len * 0.55, 0, 0.042, W.len * 1.5, 0.042, L.col2); for (const q of [0.68, -0.55]) put('rod', hold, 0, W.len * q, 0, 0.07 * W.wide, W.len * 0.28, 0.07 * W.wide, W.col); put('octa', hold, 0, W.len * 0.98, 0, 0.11 * W.wide, 0.11 * W.wide, 0.11 * W.wide, W.col); }
       else { put('rod', hold, 0, -0.12, 0, 0.036, 0.23, 0.042, L.col2); put('ring', hold, 0, 0.1, 0, 0.13, 0.13, 0.15, W.col); put('blade', hold, 0, 0.1, 0, 0.022, W.len, 0.085 * W.wide, W.col); }

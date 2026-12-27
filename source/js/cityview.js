@@ -15,19 +15,19 @@ function tower(K, bev) {
 export const HASH = `float h1(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
   float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float n2(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`;
-const FOG = `uniform vec3 uFog,uCam,uHor;uniform float uFar;
-  vec3 fogged(vec3 c,vec3 w){vec3 v=w-uCam;float d=length(v);float f=1.-exp(-pow(d*uFar,1.3)*1.75);f*=mix(1.05,.62,smoothstep(10.,150.,w.y));float g=(1.-exp(-d*.011))*exp(-max(w.y,0.)/16.)*.34;vec3 fc=mix(uFog,uHor,.35+.45*pow(max(dot(v/d,uSunD),0.),3.));return mix(c,fc,clamp(f+g*(1.-f),0.,1.));}`;
+const FOG = `uniform vec3 uFog,uCam,uHor;uniform float uFar,uW;
+  vec3 fogged(vec3 c,vec3 w){vec3 v=w-uCam;float d=length(v);float f=1.-exp(-pow(d*uFar,1.3)*1.75);f*=mix(1.05,.62,smoothstep(10.,150.,w.y));float g=(1.-exp(-d*.011))*exp(-max(w.y,0.)/16.)*.34;vec3 fc=mix(uFog,uHor,.35+.45*pow(max(dot(v/d,uSunD),0.),3.));f=max(f,smoothstep(uW*.5-120.,uW*.5-24.,max(abs(v.x),abs(v.z)))*.97);return mix(c,fc,clamp(f+g*(1.-f),0.,1.));}`;
 
 export function drawCity(city) {
   const T = city.theme, c = (h) => ({ value: new THREE.Color(h) }), grp = city.group = new THREE.Group();
-  const U = city.U = { uTime: { value: 0 }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uFar: { value: 1 / 560 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor), ...LU };
+  const U = city.U = { uTime: { value: 0 }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uW: { value: city.W }, uFar: { value: 1 / 480 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor), ...LU };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
-    vertexShader: `attribute vec3 aR,aPos,aSize;attribute vec4 aInfo;varying vec3 vN,vW;varying vec3 vU;flat varying vec3 vS,vI;
+    vertexShader: `attribute vec3 aR,aPos,aSize;attribute vec4 aInfo;uniform vec3 uCam;uniform float uW;varying vec3 vN,vW;varying vec3 vU;flat varying vec3 vS,vI;
       void main(){float w=min(aSize.x,aSize.z),k=aInfo.z;float R=aInfo.w>=0.?aInfo.w:k>3.5&&k<4.5?w*.42:w*.46;float B=min(min(R*.8,aSize.y*.4),k<.5?1.5:.5);
         float f=position.x;vec2 n=f<.5?vec2(0,1):f<1.5?vec2(1,0):f<2.5?vec2(0,-1):vec2(-1,0);vec2 t=vec2(n.y,-n.x);vec2 h=aSize.xz*.5;float hn=abs(dot(n,h)),ht=abs(dot(t,h));
         vec2 d=n*cos(position.z)+t*position.y*sin(position.z);float ca=cos(aR.y),sa=sin(aR.y);vec2 q=n*(hn-R)+t*position.y*(ht-R)+d*(R-B*(1.-ca));if(aR.z>.5)q*=.001;
-        float y=aR.x<.5?0.:aSize.y-B+B*sa;vN=normalize(vec3(d.x*ca,sa,d.y*ca)+(aR.z>.5?vec3(0.,9.,0.):vec3(0.)));vU=vec3(position.y*(ht-R+R*position.z),y,ht);vS=aSize;vI=aInfo.xyz;vW=aPos+vec3(h.x+q.x,y,h.y+q.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
+        float y=aR.x<.5?0.:aSize.y-B+B*sa;vN=normalize(vec3(d.x*ca,sa,d.y*ca)+(aR.z>.5?vec3(0.,9.,0.):vec3(0.)));vU=vec3(position.y*(ht-R+R*position.z),y,ht);vS=aSize;vI=aInfo.xyz;vec2 ct=aPos.xz+h,sf=(k>3.5&&k<4.5)?uCam.xz:uW*floor((uCam.xz-ct)/uW+.5);vW=aPos+vec3(h.x+q.x+sf.x,y,h.y+q.y+sf.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
     fragmentShader: `precision highp float;varying vec3 vN,vW,vU;flat varying vec3 vS,vI;uniform vec3 uBase,uRoof,uTrimA,uTrimB,uWinA,uWinB;uniform float uTime,uDay;${LIGHT}${HASH}${FOG}
       float boxy(vec2 q,vec2 h,float r){vec2 d=abs(q)-h+r;return length(max(d,0.))+min(max(d.x,d.y),0.)-r;}
       // A real room behind the glass: walls, ceiling lamp, things on the floor, sometimes a curtain.
@@ -78,12 +78,12 @@ export function drawCity(city) {
         gl_FragColor=vec4(fogged(col,vW),1.);}`,
   });
   const put = (list, geo) => { const N = list.length, P = new Float32Array(N * 3), S = new Float32Array(N * 3), I = new Float32Array(N * 4); list.forEach((b, i) => { P.set([b.x0, b.y0, b.z0], i * 3); S.set([b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], i * 3); I.set([b.seed, b.mix, b.kind, b.rad ?? -1], i * 4); }); geo.list = list; geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(P, 3)); geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(S, 3)); geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(I, 4)); geo.instanceCount = N; const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; grp.add(m); (city.geos ||= []).push(geo); };
-  const all = city.boxes.filter((b) => b.kind !== 9).concat(city.deco); put(all.filter((b) => b.kind < 2), tower(5, 2)); put(all.filter((b) => b.kind >= 2 && b.kind !== 6), tower(3, 2)); put(all.filter((b) => b.kind === 6), tower(1, 0));
+  const all = city.boxes.filter((b) => b.kind !== 9).concat(city.deco); put(all.filter((b) => b.kind < 2), tower(5, 2)); put(all.filter((b) => b.kind >= 2 && b.kind !== 6), tower(3, 2)); put(all.filter((b) => b.kind === 6), tower(1, 0)); city.geos[2].near = true;
 
   if (city.rails?.length) { // rails: thin glowing tubes with light running along them
-    const K = 14, Q = 7, P = [], N = [], T2 = [], I = [], p = V(), q = V(); for (const R of city.rails) { const base = P.length / 3; for (let i = 0; i <= K; i++) { city.railAt(R, i / K, p); for (let a = 0; a <= Q; a++) { const an = (a / Q) * Math.PI * 2, c = Math.cos(an), s = Math.sin(an); q.set(R.ax ? 0 : c, s, R.ax ? c : 0); P.push(p.x + q.x * 0.13, p.y - 0.1 + q.y * 0.13, p.z + q.z * 0.13); N.push(q.x, q.y, q.z); T2.push((R.a + (R.b - R.a) * i / K)); } } for (let i = 0; i < K; i++) for (let a = 0; a < Q; a++) { const e = base + i * (Q + 1) + a, f = e + Q + 1; I.push(e, f, e + 1, e + 1, f, f + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('al', new THREE.Float32BufferAttribute(T2, 1)); g.setIndex(I);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'attribute float al;varying float vA;varying vec3 vN,vW;void main(){vA=al;vN=normal;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: `precision highp float;varying float vA;varying vec3 vN,vW;uniform float uTime,uDay;uniform vec3 uTrimA;${LIGHT}${FOG}void main(){float w=pow(.5+.5*sin(vA*.22-uTime*5.),6.);gl_FragColor=vec4(fogged(mix(vec3(.25,1.,.55),vec3(.8,1.,.9),w)*(.9+2.6*w)*mix(1.,.5,uDay),vW),1.);}` })); m.frustumCulled = false; grp.add(m);
+    const K = 14, Q = 7, P = [], N = [], T2 = [], RC = [], I = [], p = V(), q = V(); for (const R of city.rails) { const base = P.length / 3; for (let i = 0; i <= K; i++) { city.railAt(R, i / K, p); for (let a = 0; a <= Q; a++) { const an = (a / Q) * Math.PI * 2, c = Math.cos(an), s = Math.sin(an); q.set(R.ax ? 0 : c, s, R.ax ? c : 0); P.push(p.x + q.x * 0.13, p.y - 0.1 + q.y * 0.13, p.z + q.z * 0.13); N.push(q.x, q.y, q.z); T2.push((R.a + (R.b - R.a) * i / K)); RC.push(R.ax ? (R.a + R.b) / 2 : R.c, R.ax ? R.c : (R.a + R.b) / 2); } } for (let i = 0; i < K; i++) for (let a = 0; a < Q; a++) { const e = base + i * (Q + 1) + a, f = e + Q + 1; I.push(e, f, e + 1, e + 1, f, f + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('rc', new THREE.Float32BufferAttribute(RC, 2)); g.setAttribute('al', new THREE.Float32BufferAttribute(T2, 1)); g.setIndex(I);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'attribute float al;attribute vec2 rc;uniform vec3 uCam;uniform float uW;varying float vA;varying vec3 vN,vW;void main(){vA=al;vN=normal;vW=position;vW.xz+=uW*floor((uCam.xz-rc)/uW+.5);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}', fragmentShader: `precision highp float;varying float vA;varying vec3 vN,vW;uniform float uTime,uDay;uniform vec3 uTrimA;${LIGHT}${FOG}void main(){float w=pow(.5+.5*sin(vA*.22-uTime*5.),6.);gl_FragColor=vec4(fogged(mix(vec3(.25,1.,.55),vec3(.8,1.,.9),w)*(.9+2.6*w)*mix(1.,.5,uDay),vW),1.);}` })); m.frustumCulled = false; grp.add(m);
   }
   const world = 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -104,7 +104,7 @@ export function drawCity(city) {
         if(o>12.&&road>.01){float dir=nx?sg.x:sg.y;float L=step(5.8,a);float ln=a-(L>.5?8.4:3.2);c+=cars(ln,al,dir,(nx?id.x:id.y+40.)*4.+L+dir*2.,fw)*road*(ns*.9+.1)*smoothstep(105.,150.,distance(vW.xz,uCam.xz));}
         c*=mix(1.,sh,.9);
         gl_FragColor=vec4(fogged(c,vW),1.);}`,
-  })); ground.frustumCulled = false; grp.add(ground);
+  })); ground.frustumCulled = false; grp.add(ground); city.ground = ground;
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 20), new THREE.ShaderMaterial({
     uniforms: U, side: THREE.BackSide, depthWrite: false,
@@ -120,12 +120,6 @@ export function drawCity(city) {
   })); sky.frustumCulled = false; sky.renderOrder = 10; grp.add(sky);
 
   city.cars = makeCars(U); grp.add(city.cars.mesh); if (city.rain) grp.add(makeRain(U));
-  // City limit: a soft curtain of light that appears only up close.
-  const lm = new THREE.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: world,
-    fragmentShader: 'varying vec3 vW;uniform vec3 uHero,uTrimB;uniform float uTime;void main(){float d=distance(vW,uHero);float a=1.-smoothstep(4.,42.,d);if(a<=0.)discard;float w=.5+.5*sin(d*1.1-uTime*5.);float l=.5+.5*sin((vW.x+vW.z)*1.3+sin(vW.y*.4+uTime)*1.4);gl_FragColor=vec4(uTrimB*(w*w*w*.3+l*l*.09+.015)*a*a,1.);}',
-  }), H = city.limit;
-  for (let k = 0; k < 4; k++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, 260), lm); w.position.set(k === 0 ? H : k === 1 ? -H : 0, 130, k === 2 ? H : k === 3 ? -H : 0); if (k < 2) w.rotation.y = Math.PI / 2; w.renderOrder = 20; grp.add(w); }
 }
 
 // Real traffic close to you: rounded cars that catch the light, with lamps that sweep the road.
@@ -138,7 +132,7 @@ function makeCars(U) {
 }
 const PAINT = [[0.5, 0.52, 0.56], [0.04, 0.045, 0.06], [0.42, 0.05, 0.05], [0.07, 0.13, 0.32], [0.55, 0.42, 0.1], [0.62, 0.64, 0.68]], h1 = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 export function driveCars(city, cam, t, fx) {
-  const C = city.cars; let n = 0; const R = 128, S = 38, half = city.half, seen = []; for (const v of [0, 1]) for (let i = 0; i <= city.n; i++) { const mid = -half + i * PITCH, across = v ? cam.z : cam.x, al = v ? cam.x : cam.z; if (Math.abs(mid - across) > R) continue; for (const [o, d] of [[-8.4, 1], [-3.2, 1], [3.2, -1], [8.4, -1]]) { const id = i * 9.7 + v * 113 + o, sp = 13 + 7 * h1(id), run = t * sp; for (let k = Math.ceil(((al - R) * d - run) / S - (d < 0 ? 7 : 0)); k <= ((al + R) * d - run) / S + (d < 0 ? 7 : 0); k++) { if (h1(k * 1.7 + id) < 0.55) continue; const s = (k * S + run + 14 * h1(k + id)) * d; if (Math.abs(s - al) > R || Math.abs(s) > half + 10 || n >= CARN) continue; const lane = mid + (v ? -o : o); seen.push([v ? s : lane, v ? lane : s, v ? (d > 0 ? Math.PI / 2 : -Math.PI / 2) : d > 0 ? 0 : Math.PI, h1(k * 3.3 + id)]); n++; } } }
+  const C = city.cars; let n = 0; const R = 128, S = 38, half = city.half, seen = []; for (const v of [0, 1]) { const across = v ? cam.z : cam.x, al = v ? cam.x : cam.z; for (let i = Math.ceil((across - R + half) / PITCH); i <= (across + R + half) / PITCH; i++) { const mid = -half + i * PITCH; if (Math.abs(mid - across) > R) continue; for (const [o, d] of [[-8.4, 1], [-3.2, 1], [3.2, -1], [8.4, -1]]) { const id = i * 9.7 + v * 113 + o, sp = 13 + 7 * h1(id), run = t * sp; for (let k = Math.ceil(((al - R) * d - run) / S - (d < 0 ? 7 : 0)); k <= ((al + R) * d - run) / S + (d < 0 ? 7 : 0); k++) { if (h1(k * 1.7 + id) < 0.55) continue; const s = (k * S + run + 14 * h1(k + id)) * d; if (Math.abs(s - al) > R || n >= CARN) continue; const lane = mid + (v ? -o : o); seen.push([v ? s : lane, v ? lane : s, v ? (d > 0 ? Math.PI / 2 : -Math.PI / 2) : d > 0 ? 0 : Math.PI, h1(k * 3.3 + id)]); n++; } } } }
   seen.forEach((c, i) => { C.at.setXYZW(i, c[0], 0, c[1], c[2]); const p = PAINT[(c[3] * PAINT.length) | 0]; C.co.setXYZ(i, ...p); }); C.g.instanceCount = n; C.at.needsUpdate = C.co.needsUpdate = true; city.traffic = seen; if (fx && city.theme.light < 0.9) for (const c of seen) { const s = Math.sin(c[2]), k = Math.cos(c[2]); if (Math.hypot(c[0] - cam.x, c[1] - cam.z) < 100) { fx.floorGlow(c[0] + s * 8, c[1] + k * 8, 3.4, 7.5, c[2], 1, 0.86, 0.66, 0.34); fx.floorGlow(c[0] - s * 3.6, c[1] - k * 3.6, 2.2, 2.6, c[2], 1, 0.05, 0.03, 0.5); } }
 }
 // Rain falls in a box that moves with the camera.

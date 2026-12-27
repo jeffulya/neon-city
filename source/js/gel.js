@@ -10,37 +10,49 @@ const L0 = [0.062, 0.068, 0.062, 0.054, 0.045, 0.04, 0.024], L1 = [0.13, 0.135, 
 export const BASE = { arm: 0.07, leg: 0.08 };
 // What can change: hv heavy limbs, fi block fists, ex stretch, ga stream behind, then body-wide values.
 const K = { hv: 0, fi: 4, ex: 8, ga: 12, tor: 16, thin: 17, coil: 18, ball: 19, web: 20, flat: 21, melt: 22, amp: 23 }, NF = 24;
-const a = V(), b = V(), c = V(), d = V(), x = V(), y = V(), z = V(), q = V(), P4 = [V(), V(), V(), V()], mx = new THREE.Matrix4(), UP = V(0, 1, 0);
+const tmpS = V(), a = V(), b = V(), c = V(), d = V(), x = V(), y = V(), z = V(), q = V(), P4 = [V(), V(), V(), V()], mx = new THREE.Matrix4(), UP = V(0, 1, 0);
 
 export class Gel {
   constructor() {
     this.f = new Float32Array(NF); this.v = new Float32Array(NF); this.g = new Float32Array(NF); this.k = 20; this.links = LIMB.map(() => Array.from({ length: 7 }, () => ({ p: V(), v: V(), q: V() }))); this.tails = TAIL.map(() => Array.from({ length: TN + 1 }, () => ({ p: V(), o: V() })));
     this.grab = LIMB.map(() => ({ p: V(), w: 0, to: 0, on: false })); this.dir = V(0, 0, 1); this.t = 0; this.fresh = true; this.N = Array.from({ length: NN }, () => new THREE.Vector4()); this.T = new Float32Array(NN); this.H = [0, 1, 2, 3].map(() => new THREE.Vector4()); this.Hx = [0, 1, 2, 3].map(() => V()); this.Hy = [0, 1, 2, 3].map(() => V()); this.head = new THREE.Matrix3(); this.hp = V(); this.o = V();
-    this.webs = new Float32Array(2 * WU * WV * 3); this.webW = 0;
+    this.bo = Array.from({ length: 6 }, () => ({ o: V(), v: V() })); this.tq = [0, 0, 0, 0]; this.lw = LIMB.map(() => []); this.pv = V(); this.lp = V(); this.ac = V(); this.und = 0; this.webs = new Float32Array(2 * WU * WV * 3); this.webW = 0;
   }
   // Start describing the shape wanted this frame. k = how snappily it gets there.
   want(k = 20) { this.g.fill(0); this.k = k; for (const h of this.grab) h.on = false; return this; }
   set(name, v, i) { const o = K[name]; if (o < 16) { if (i === undefined) for (let j = 0; j < 4; j++) this.g[o + j] = v; else this.g[o + i] = v; } else this.g[o] = v; return this; }
   reach(i, p, w = 1) { const h = this.grab[i]; h.p.copy(p); h.to = w; h.on = true; return this; }
   kick(name, v, i = 0) { this.v[K[name] + i] += v; }
+  // A crack of the whip. The chest leads, hips kick back against it, shoulders and hips wring, and a wave runs out every limb.
+  whip(dir, amt = 1, twist = 0, lead = -1) {
+    const W = [-0.95, -0.35, 0.55, 1, 0.75, -0.5]; for (let i = 0; i < 6; i++) this.bo[i].v.addScaledVector(dir, amt * 7.5 * W[i]); this.tq[1] += twist * 15; this.tq[3] -= twist * 13; x.crossVectors(UP, dir); if (x.lengthSq() < 0.05) x.set(1, 0, 0); x.normalize();
+    for (let l = 0; l < 4; l++) { const L = this.lw[l]; if (L.length > 3) L.shift(); const s = l % 2 ? -1 : 1, q = l === lead ? 1 : l < 2 ? -0.95 : 0.8; L.push({ t: 0, d: V().copy(dir).multiplyScalar(q).addScaledVector(x, s * (l < 2 ? 0.75 : 0.55)).addScaledVector(UP, l < 2 ? 0.45 : l === lead ? 0.5 : -0.05 * s), a: amt * (l === lead ? 0.35 : l < 2 ? 0.62 : 0.5) }); }
+    for (const Q of this.tails) for (let i = 1; i <= TN; i++) Q[i].o.addScaledVector(dir, amt * 0.09 * i).y -= amt * 0.03 * i;
+  }
   val(name, i = 0) { return this.f[K[name] + i]; }
 
   update(pup, pos, S, dt, cam) {
     const m = pup.m, f = this.f, F = this.links, fresh = this.fresh; this.fresh = false; this.t += dt; const T = this.t; this.o.copy(pos);
+    if (dt > 0) { // the body is a loose chain: it lags, swings past, and settles
+      a.subVectors(pos, this.lp).multiplyScalar(1 / dt); if (a.length() > 200 || fresh) a.set(0, 0, 0); this.ac.lerp(b.subVectors(a, this.pv).multiplyScalar(1 / dt), 0.35); if (this.ac.length() > 260) this.ac.setLength(260); this.pv.copy(a); this.lp.copy(pos); const B = this.bo, I = [0.75, 0.35, 0, 0.3, 0.6, 1.1], h = dt / 2;
+      for (let s = 0; s < 2; s++) { for (let i = 0; i < 6; i++) { const e = B[i]; b.copy(e.o).multiplyScalar(-330).addScaledVector(e.v, -11).addScaledVector(this.ac, -0.34 * I[i]); if (i) b.addScaledVector(c.subVectors(B[i - 1].o, e.o), 190); if (i < 5) b.addScaledVector(c.subVectors(B[i + 1].o, e.o), 190); e.v.addScaledVector(b, h); } for (const e of B) { e.o.addScaledVector(e.v, h); const D = e.o.length(), M = 0.3 * S; if (D > M) { e.o.multiplyScalar(M / D); e.v.multiplyScalar(0.7); } } for (const k of [0, 2]) { this.tq[k + 1] += (-this.tq[k] * 420 - this.tq[k + 1] * 14) * h; this.tq[k] = clamp(this.tq[k] + this.tq[k + 1] * h, -1.25, 1.25); } }
+      for (const L of this.lw) for (let i = L.length - 1; i >= 0; i--) if ((L[i].t += dt) > 0.75) L.splice(i, 1);
+    }
     if (dt > 0) { const n = 2, h = dt / n, w = this.k * 1.25; for (let s = 0; s < n; s++) for (let i = 0; i < NF; i++) { this.v[i] = (this.v[i] + (this.g[i] - f[i]) * w * w * h) / (1 + 0.95 * w * h + w * w * h * h); f[i] += this.v[i] * h; } for (const g of this.grab) g.w = damp(g.w, g.on ? g.to : 0, g.on ? 42 : 13, dt); }
     const tor = f[K.tor], thin = clamp(f[K.thin], 0, 1.1), coil = clamp(f[K.coil], 0, 1), ball = clamp(f[K.ball], -0.4, 1.1), th = clamp(thin * (1 - clamp(tor, 0, 1)), 0, 1), hz = clamp(tor, -0.3, 1.25), flat = f[K.flat];
     let n = 0; const N = this.N, put = (p, r, t, start) => { N[n].set(p.x - pos.x, p.y - pos.y, p.z - pos.z, start ? -r : r); this.T[n++] = t; }, sq = (p, r, k = 0.55) => { if (ball) p.lerp(pos, ball * k); return r * (1 + ball * 0.55); }, R3 = (r0, r1, r2) => (r0 + (r1 - r0) * hz + (r2 - r0) * th) * S * 1.1, br = 1 + 0.03 * Math.sin(T * 2.6);
-    const FAT = S * 1.13, at = (o, i, X, Y, Z) => o.set(X, Y, Z).applyMatrix4(m[i]);
+    const FAT = S * 1.13, at = (o, i, X, Y, Z, n = -1) => { o.set(X, Y, Z).applyMatrix4(m[i]); if (n >= 0) { o.add(this.bo[n].o); const u = this.und; if (u) o.addScaledVector(tmpS.set(1, 0, 0).transformDirection(m[15]), Math.sin(this.uph - n * 0.85) * u * 0.1 * S * (n === 2 ? 0.4 : 1)); } return o; };
     // spine, shoulders, hips, head
-    let r; r = sq(at(a, 0, 0, -0.03, 0), R3(0.064, 0.13, 0.048)); put(a, r, 0.35, true); r = sq(at(a, 15, 0, 0.06, 0), R3(0.07, 0.115, 0.046)); put(a, r, 0.18); r = sq(at(a, 1, 0, 0.045, 0.004), R3(0.076, 0.15, 0.052) * br); put(a, r, 0.05); r = sq(at(a, 1, 0, 0.19, 0), R3(0.08, 0.165, 0.054) * br); put(a, r, 0); r = sq(at(a, 1, 0, 0.32, 0), R3(0.036, 0.085, 0.036), 0.45); put(a, r, 0.05); r = sq(at(a, 2, 0, 0.06, 0), R3(0.038, 0.07, 0.036), 0.35); put(a, r, 0.05);
-    const sx = 0.135 + 0.085 * hz - 0.05 * th, sy = 0.225 + 0.03 * hz, root = []; for (const s of [1, -1]) { r = sq(at(a, 1, s * sx, sy, -0.005), R3(0.05, 0.115, 0.04)); put(a, r, 0.08, s > 0); root.push(a.clone()); }
-    const hx = 0.052 + 0.048 * hz - 0.03 * th; for (const s of [1, -1]) { r = sq(at(a, 0, s * hx, -0.065, 0), R3(0.046, 0.11, 0.04)); put(a, r, 0.4, s > 0); root.push(a.clone()); }
-    r = sq(at(a, 2, 0, 0.055, 0.032), 0.05 * S, 0.3); put(a, r, 0.05, true); r = sq(at(a, 2, 0, 0.15, 0), 0.097 * S, 0.3); put(a, r, 0.05); r = sq(at(a, 2, 0, 0.2, -0.1 - 0.05 * th), 0.07 * S, 0.3); put(a, r, 0.4);
+    let r; r = sq(at(a, 0, 0, -0.03, 0, 0), R3(0.064, 0.13, 0.048)); put(a, r, 0.35, true); r = sq(at(a, 15, 0, 0.06, 0, 1), R3(0.07, 0.115, 0.046)); put(a, r, 0.18); r = sq(at(a, 1, 0, 0.045, 0.004, 2), R3(0.076, 0.15, 0.052) * br); put(a, r, 0.05); r = sq(at(a, 1, 0, 0.19, 0, 3), R3(0.08, 0.165, 0.054) * br); put(a, r, 0); r = sq(at(a, 1, 0, 0.32, 0, 4), R3(0.036, 0.085, 0.036), 0.45); put(a, r, 0.05); r = sq(at(a, 2, 0, 0.06, 0, 5), R3(0.038, 0.07, 0.036), 0.35); put(a, r, 0.05);
+    const sx = 0.135 + 0.085 * hz - 0.05 * th, sy = 0.225 + 0.03 * hz, root = []; for (const s of [1, -1]) { r = sq(at(a, 1, s * sx * Math.cos(this.tq[0]), sy, -0.005 - s * sx * Math.sin(this.tq[0]) * 1.25, 3), R3(0.05, 0.115, 0.04)); put(a, r, 0.08, s > 0); root.push(a.clone()); }
+    const hx = 0.052 + 0.048 * hz - 0.03 * th; for (const s of [1, -1]) { r = sq(at(a, 0, s * hx * Math.cos(this.tq[2]), -0.065, -s * hx * Math.sin(this.tq[2]) * 1.6, 0), R3(0.046, 0.11, 0.04)); put(a, r, 0.4, s > 0); root.push(a.clone()); }
+    r = sq(at(a, 2, 0, 0.055, 0.032, 5), 0.05 * S, 0.3); put(a, r, 0.05, true); r = sq(at(a, 2, 0, 0.15, 0, 5), 0.097 * S, 0.3); put(a, r, 0.05); r = sq(at(a, 2, 0, 0.2, -0.1 - 0.05 * th, 5), 0.07 * S, 0.3); put(a, r, 0.4);
     // body axis, for streaming and coiling
     z.copy(this.dir); if (z.lengthSq() < 0.1) z.set(0, 0, 1); x.crossVectors(UP, z); if (x.lengthSq() < 0.05) x.set(1, 0, 0); x.normalize(); y.crossVectors(z, x);
     for (let l = 0; l < 4; l++) {
       const L = LIMB[l], arm = l < 2, G = this.grab[l], C = F[l], b0 = LINK[L], ex = Math.max(-0.45, f[K.ex + l]), hv = clamp(f[K.hv + l], -0.4, 1.3), fi = Math.max(0, f[K.fi + l]), ga = clamp(f[K.ga + l], 0, 1), len = (arm ? ARM : LEGL) * S, plant = arm ? 0 : (pup.gw || 0) * (pup.ft?.[L]?.w ?? 0) * (1 - ga);
       P4[0].copy(root[l]); P4[1].setFromMatrixPosition(m[L + 1]); P4[2].setFromMatrixPosition(m[L + 2]); arm ? P4[3].set(0, -0.1, 0.012).applyMatrix4(m[L + 2]) : P4[3].set(0, -0.045, 0.165).applyMatrix4(m[L + 2]);
+      if (plant < 0.5) { a.setFromMatrixPosition(m[L]); b.subVectors(P4[0], a).multiplyScalar(0.85); for (let i = 1; i < 4; i++) P4[i].add(b); }
       if (Math.abs(ex) > 0.01 && plant < 0.5) for (let i = 1; i < 4; i++) P4[i].sub(P4[0]).multiplyScalar(1 + ex).add(P4[0]);
       const l1 = P4[0].distanceTo(P4[1]), l2 = P4[1].distanceTo(P4[2]), l3 = P4[2].distanceTo(P4[3]), LT = l1 + l2 + l3, cur = (s, o) => { const D = clamp(s, 0, 1) * LT; return D < l1 ? o.lerpVectors(P4[0], P4[1], D / l1) : D < l1 + l2 ? o.lerpVectors(P4[1], P4[2], (D - l1) / l2) : o.lerpVectors(P4[2], P4[3], (D - l1 - l2) / l3); };
       const gw = G.w, side = l % 2 ? -1 : 1, gl = G.p.distanceTo(P4[0]);
@@ -49,6 +61,7 @@ export class Gel {
         if (ga > 0.01) { const sp = (arm ? 0.95 : 1.25) * S, wv = Math.sin(T * 9 - s * 5 + l * 1.7) * 0.07 * s * S; a.copy(P4[0]).addScaledVector(z, -s * sp).addScaledVector(x, (pos.x - P4[0].x) * x.x * s * 0.8 + (pos.z - P4[0].z) * x.z * s * 0.8 + side * 0.03 * S * s + wv).addScaledVector(y, wv * 0.7); e.q.lerp(a, ga * smooth(s * 3)); }
         if (coil > 0.01) { const g = s * 4.6 + l * 1.571 + T * 15, rr = (0.16 + 0.2 * Math.sin(s * 3.1)) * S; a.copy(pos).addScaledVector(UP, ((arm ? 0.38 : -0.1) - s * (arm ? 0.75 : 0.55)) * S).addScaledVector(x, Math.cos(g) * rr).addScaledVector(z, Math.sin(g) * rr); e.q.lerp(a, coil * smooth(s * 2.5)); }
         if (ball > 0.02) { const g = s * 3.4 + l * 1.571; a.copy(pos).addScaledVector(x, Math.cos(g) * 0.2 * S * side).addScaledVector(y, (0.24 - 0.48 * s) * S * (arm ? 1 : -1)).addScaledVector(z, Math.sin(g) * 0.2 * S); e.q.lerp(a, clamp(ball, 0, 1) * smooth(s * 2.5)); }
+        for (const w of this.lw[l]) { const X = w.t * 6.2 - s * 0.9; if (X > 0) e.q.addScaledVector(w.d, w.a * S * Math.pow(s, 0.7) * Math.sin(X * 2.9) * Math.exp(-X * 1.15) * (1 - 0.8 * plant)); }
         if (gw > 0.005) { a.lerpVectors(P4[0], G.p, s); const sg = Math.sin(s * 3.1416) * Math.min(0.9, gl * 0.03) * (0.4 + 0.6 * Math.sin(T * 7 + l)); a.addScaledVector(x, sg * 0.5).y += sg * 0.6; e.q.lerp(a, gw); }
         e.q.sub(pos); if (fresh) { e.p.copy(e.q); e.v.set(0, 0, 0); }
       }
@@ -63,14 +76,14 @@ export class Gel {
     }
     // four tendrils that swim behind the head
     TAIL.forEach((t, j) => {
-      const Q = this.tails[j], s = j % 2 ? -1 : 1, low = j > 1, len = TL * S * (low ? 0.82 : 1.05) * (1 + 0.5 * thin); at(d, 2, s * (low ? 0.06 : 0.03), low ? 0.12 : 0.215, low ? -0.085 : -0.12); if (ball) d.lerp(pos, ball * 0.3); b.set(s * (low ? 0.75 : 0.3), low ? -0.25 : 0.12, -1).transformDirection(m[2]); c.set(1, 0, 0).transformDirection(m[2]);
+      const Q = this.tails[j], s = j % 2 ? -1 : 1, low = j > 1, len = TL * S * (low ? 0.82 : 1.05) * (1 + 0.5 * thin); at(d, 2, s * (low ? 0.06 : 0.03), low ? 0.12 : 0.215, low ? -0.085 : -0.12, 5); if (ball) d.lerp(pos, ball * 0.3); b.set(s * (low ? 0.75 : 0.3), low ? -0.25 : 0.12, -1).transformDirection(m[2]); c.set(1, 0, 0).transformDirection(m[2]);
       if (fresh || Q[0].p.distanceTo(d) > 9) Q.forEach((e, i) => { e.p.copy(d).addScaledVector(b, i * len); e.o.copy(e.p); }); Q[0].p.copy(d);
       if (dt > 0) for (let i = 1; i <= TN; i++) { const e = Q[i]; a.subVectors(e.p, e.o).multiplyScalar(0.88); e.o.copy(e.p); const w = Math.sin(T * 7 - i * 1.15 + j * 1.7); e.p.add(a).addScaledVector(b, dt * (i === 1 ? 1.5 : 0.25 / i)).addScaledVector(c, w * dt * 0.2 * i); e.p.y -= dt * dt * 17 + Math.cos(T * 5.3 - i + j) * dt * 0.06 * i; }
       for (let k = 0; k < 4; k++) for (let i = 1; i <= TN; i++) { a.subVectors(Q[i].p, Q[i - 1].p); const D = a.length() || 1e-4; Q[i].p.copy(Q[i - 1].p).addScaledVector(a, len / D); if (i > 1) { a.subVectors(Q[i].p, Q[i - 2].p); const e = a.length(); if (e < len * 1.6) Q[i].p.addScaledVector(a, ((len * 1.6 - e) / (e || 1)) * 0.5); } }
       const TR = low ? [0.03, 0.026, 0.021, 0.016, 0.009] : [0.046, 0.04, 0.032, 0.022, 0.01]; for (let i = 0; i <= TN; i++) put(Q[i].p, TR[i] * S * (1 + 0.12 * Math.sin(T * 5 - i * 1.6 + j)), 0.4 + (0.6 * i) / TN, i === 0);
       vz.set(0, 1, 0).transformDirection(m[2]); for (let i = 0; i < TN; i++) { vy.subVectors(Q[i].p, Q[i + 1].p); const D = vy.length() || 1e-4; vy.multiplyScalar(1 / D); vz.addScaledVector(vy, -vz.dot(vy)); if (vz.lengthSq() < 1e-4) vz.set(vy.y, -vy.x, 0.01); vz.normalize(); vx.crossVectors(vy, vz); m[t + i].makeBasis(a.copy(vx).multiplyScalar(S), b.copy(vy).multiplyScalar(D / TL), c.copy(vz).multiplyScalar(S)).setPosition(Q[i].p); }
     });
-    const h = mx.copy(m[2]).invert().elements; this.head.set(h[0], h[4], h[8], h[1], h[5], h[9], h[2], h[6], h[10]); this.hp.setFromMatrixPosition(m[2]).sub(pos);
+    const h = mx.copy(m[2]).invert().elements; this.head.set(h[0], h[4], h[8], h[1], h[5], h[9], h[2], h[6], h[10]); this.hp.setFromMatrixPosition(m[2]).add(this.bo[5].o).sub(pos); { const u = this.und; if (u) this.hp.addScaledVector(d.set(1, 0, 0).transformDirection(m[15]), Math.sin(this.uph - 4.25) * u * 0.1 * S); }
     // webbing between arms and legs, like an octopus opening up
     const wb = this.webW = clamp(f[K.web], 0, 1.05); if (wb > 0.03) { let k = 0; for (const s of [0, 1]) { const A = F[s], Lg = F[s + 2]; for (let i = 0; i < WU; i++) { const u = i / (WU - 1), al = A[0].p.distanceTo(A[6].p); link(A, u * (0.35 + 0.5 * wb) * Math.min(1, (1.25 * S) / al), x); link(Lg, u * (0.25 + 0.45 * wb), y); for (let j = 0; j < WV; j++) { const v = j / (WV - 1); a.lerpVectors(x, y, v); q.set((A[0].p.x + Lg[0].p.x) * 0.5, (A[0].p.y + Lg[0].p.y) * 0.5, (A[0].p.z + Lg[0].p.z) * 0.5); a.lerp(q, Math.sin(v * 3.1416) * (0.5 - 0.22 * wb)); a.addScaledVector(z, -Math.sin(v * 3.1416) * u * 0.12 * S * (1 + 0.4 * Math.sin(T * 14 + u * 5))); this.webs[k++] = a.x + pos.x; this.webs[k++] = a.y + pos.y; this.webs[k++] = a.z + pos.z; } } } }
   }

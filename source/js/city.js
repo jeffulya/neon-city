@@ -3,7 +3,7 @@ import { V, G, rng, clamp } from './util.js';
 import { drawCity, driveCars } from './cityview.js';
 
 export const PITCH = 64, LOT = 40, STREET = 24;
-const CELL = 32, LIMIT = { kind: 9, y0: 0, y1: 600 };
+const CELL = 32;
 
 export const THEMES = {
   neon:   { top: 0x03040f, hor: 0x2a2a56, fog: 0x161a30, base: 0x4a4e5a, roof: 0x2a2d38, trimA: 0x2f8bff, trimB: 0xd23cff, winA: 0xffc078, winB: 0x9fcaff, ground: 0x14161f, sun: 0xdfe4ff, light: 0, sunC: 0x8494c0, skyC: 0x18213c, gndC: 0x2a1a20, ex: 1.35 },
@@ -16,10 +16,10 @@ export const THEMES = {
 export class City {
   constructor(seed, opt = {}) {
     this.seed = seed;
-    this.n = opt.n || 9;
+    this.n = Math.max(13, opt.n || 13); // the city repeats every n blocks, forever in every direction
     this.theme = THEMES[opt.theme] || THEMES.neon;
     this.arena = opt.arena || 0; this.rain = opt.rain;
-    this.half = (this.n * PITCH) / 2;
+    this.half = (this.n * PITCH) / 2; this.W = this.n * PITCH; this.nc = this.n * 2;
     this.boxes = []; this.deco = [];
     this.grid = new Map();
     this.maxH = 0;
@@ -44,7 +44,7 @@ export class City {
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const x = this.bx(i), z = this.bx(j);
       const c = Math.max(Math.abs(i - mid), Math.abs(j - mid));
-      const down = 1 - c / (mid + 1);                      // taller toward the centre
+      const down = 0.5 + 0.28 * Math.cos((i - mid) / n * 6.283) + 0.22 * Math.cos((j - mid) / n * 6.283 * 2 + 1); // districts rise and fall
       if (this.arena && c < this.arena) { this.heights[i * n + j] = 0; continue; }
       const roll = r();
       let top = 0;
@@ -87,17 +87,11 @@ export class City {
       }
     }
     for (const b of this.boxes.slice()) if (b.kind === 0 && b.x1 - b.x0 > 12 && r() < 0.8) for (let q = r.int(1, 3); q > 0; q--) { const w = r.range(1.6, 3.6), d = r.range(1.6, 3.6), x = r.range(b.x0 + 4, b.x1 - 4), z = r.range(b.z0 + 4, b.z1 - 4); if (!this.boxes.some((o) => o !== b && x > o.x0 - 2 && x < o.x1 + 2 && z > o.z0 - 2 && z < o.z1 + 2 && o.y0 <= b.y1 && o.y1 > b.y1)) deco(x, z, w, d, b.y1, b.y1 + r.range(0.9, 2.1), 5); }
-    for (let i = 0; i <= n; i++) for (let j = 0; j < n; j++) for (const q of [-8, 8]) for (const sd of [-1, 1]) { const e = this.cx(i) + sd * 12.9, al = this.bx(j) + q; for (const v of [0, 1]) { const x = v ? al : e, z = v ? e : al, hx = v ? 0 : -sd * 0.9, hz = v ? -sd * 0.9 : 0; deco(x, z, 0.2, 0.2, 0, 6.6, 6); deco(x + hx, z + hz, v ? 0.35 : 1.7, v ? 1.7 : 0.35, 6.5, 6.75, 6); } }
-    // Invisible city limit. It shows itself only when you get close.
-    const H = this.half + 14, T = 20;
-    this.limit = H;
-    add(-H - T / 2, 0, T, H * 2 + T * 2, 0, 600, 9); add(H + T / 2, 0, T, H * 2 + T * 2, 0, 600, 9);
-    add(0, -H - T / 2, H * 2, T, 0, 600, 9); add(0, H + T / 2, H * 2, T, 0, 600, 9);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (const q of [-8, 8]) for (const sd of [-1, 1]) { const e = this.cx(i) + sd * 12.9, al = this.bx(j) + q; for (const v of [0, 1]) { const x = v ? al : e, z = v ? e : al, hx = v ? 0 : -sd * 0.9, hz = v ? -sd * 0.9 : 0; deco(x, z, 0.2, 0.2, 0, 6.6, 6); deco(x + hx, z + hz, v ? 0.35 : 1.7, v ? 1.7 : 0.35, 6.5, 6.75, 6); } }
     // Far skyline, so the city never seems to end.
     for (let k = 0; k < 170; k++) {
-      const a = (k / 170) * Math.PI * 2 + r.range(-0.02, 0.02), R = this.half * 1.42 + r.range(20, 230);
+      const a = (k / 170) * Math.PI * 2 + r.range(-0.02, 0.02), R = 470 + r.range(0, 230); // moves with you, always on the horizon
       const x = Math.cos(a) * R, z = Math.sin(a) * R;
-      if (Math.max(Math.abs(x), Math.abs(z)) < H + 30) continue;
       deco(x, z, r.range(24, 46), r.range(24, 46), 0, r.range(40, 170), 4);
     }
   }
@@ -110,40 +104,40 @@ export class City {
     });
   }
 
-  // First box that overlaps the given bounds.
+  // The city is a tile that repeats. Cells wrap, and boxes come back shifted into the copy you are standing in.
+  cell(i, j) { const n = this.nc, h = this.n, I = ((((i + h) % n) + n) % n) - h, J = ((((j + h) % n) + n) % n) - h; this.ox = (i - I) * CELL; this.oz = (j - J) * CELL; return this.grid.get(I * 4096 + J); }
+  wrap(d) { return d - this.W * Math.round(d / this.W); }
   hit(x0, y0, z0, x1, y1, z1) {
     const i1 = Math.floor(x1 / CELL), j1 = Math.floor(z1 / CELL);
     for (let i = Math.floor(x0 / CELL); i <= i1; i++) for (let j = Math.floor(z0 / CELL); j <= j1; j++) {
-      const a = this.grid.get(i * 4096 + j); if (!a) continue;
-      for (let k = 0; k < a.length; k++) { const b = a[k]; if (x0 < b.x1 && x1 > b.x0 && z0 < b.z1 && z1 > b.z0 && y0 < b.y1 && y1 > b.y0) return b; }
+      const a = this.cell(i, j); if (!a) continue; const X = this.ox, Z = this.oz;
+      for (let k = 0; k < a.length; k++) { const b = a[k]; if (x0 - X < b.x1 && x1 - X > b.x0 && z0 - Z < b.z1 && z1 - Z > b.z0 && y0 < b.y1 && y1 > b.y0) return b; }
     }
     return null;
   }
 
-  // Ray against every box and the ground. Returns distance, or Infinity. Fills this.rayBox / this.rayN.
-  ray(o, d, max, skipLimit = false) {
-    let best = max, box = null, ax = 0, sg = 0;
-    const ix = 1 / (d.x || 1e-9), iy = 1 / (d.y || 1e-9), iz = 1 / (d.z || 1e-9), B = this.boxes;
-    for (let k = 0; k < B.length; k++) {
-      const b = B[k]; if (skipLimit && b.kind === 9) continue;
-      let a = (b.x0 - o.x) * ix, c = (b.x1 - o.x) * ix, t0 = Math.min(a, c), t1 = Math.max(a, c), x = 0;
-      a = (b.z0 - o.z) * iz; c = (b.z1 - o.z) * iz;
-      const z0 = Math.min(a, c); if (z0 > t0) { t0 = z0; x = 2; } t1 = Math.min(t1, Math.max(a, c)); if (t0 > t1 || t0 > best || t1 < 0) continue;
-      a = (b.y0 - o.y) * iy; c = (b.y1 - o.y) * iy;
-      const y0 = Math.min(a, c); if (y0 > t0) { t0 = y0; x = 1; } t1 = Math.min(t1, Math.max(a, c));
-      if (t0 > t1 || t0 < 0 || t0 >= best) continue;
-      best = t0; box = b; ax = x; sg = x === 0 ? -Math.sign(d.x) : x === 1 ? -Math.sign(d.y) : -Math.sign(d.z);
+  // Ray against the buildings and the ground, walking cell by cell. Returns distance, or Infinity.
+  ray(o, d, max) {
+    let best = max, box = null, ax = 0, sg = 0; const ix = 1 / (d.x || 1e-9), iy = 1 / (d.y || 1e-9), iz = 1 / (d.z || 1e-9);
+    let i = Math.floor(o.x / CELL), j = Math.floor(o.z / CELL), tx = ((d.x > 0 ? i + 1 : i) * CELL - o.x) * ix, tz = ((d.z > 0 ? j + 1 : j) * CELL - o.z) * iz, t = 0; const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, dx = Math.abs(CELL * ix), dz = Math.abs(CELL * iz);
+    for (let g = 0; g < 80 && t < best; g++) {
+      const A = this.cell(i, j); if (A) { const px = o.x - this.ox, pz = o.z - this.oz; for (let k = 0; k < A.length; k++) {
+        const b = A[k]; let a = (b.x0 - px) * ix, c = (b.x1 - px) * ix, t0 = Math.min(a, c), t1 = Math.max(a, c), x = 0; a = (b.z0 - pz) * iz; c = (b.z1 - pz) * iz;
+        const z0 = Math.min(a, c); if (z0 > t0) { t0 = z0; x = 2; } t1 = Math.min(t1, Math.max(a, c)); if (t0 > t1 || t0 > best || t1 < 0) continue;
+        a = (b.y0 - o.y) * iy; c = (b.y1 - o.y) * iy; const y0 = Math.min(a, c); if (y0 > t0) { t0 = y0; x = 1; } t1 = Math.min(t1, Math.max(a, c)); if (t0 > t1 || t0 < 0 || t0 >= best) continue;
+        best = t0; box = b; ax = x; sg = x === 0 ? -Math.sign(d.x) : x === 1 ? -Math.sign(d.y) : -Math.sign(d.z);
+      } }
+      if (tx < tz) { t = tx; tx += dx; i += sx; } else { t = tz; tz += dz; j += sz; }
     }
-    if (d.y < 0) { const t = -o.y * iy; if (t >= 0 && t < best) { best = t; box = null; ax = 1; sg = 1; } }
-    this.rayBox = box; this.rayAxis = ax; this.raySign = sg;
-    return best < max ? best : Infinity;
+    if (d.y < 0) { const q = -o.y * iy; if (q >= 0 && q < best) { best = q; box = null; ax = 1; sg = 1; } }
+    this.rayBox = box; this.rayAxis = ax; this.raySign = sg; return best < max ? best : Infinity;
   }
 
   clear(a, b) { const d = V().subVectors(b, a), l = d.length(); if (l < 0.01) return true; d.multiplyScalar(1 / l); return this.ray(a, d, l - 0.5) === Infinity; }
 
   // Highest surface under a point (ignoring anything above y).
   floor(x, z, y = 1e9) {
-    let h = 0; const a = this.grid.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
+    let h = 0; const a = this.cell(Math.floor(x / CELL), Math.floor(z / CELL)); x -= this.ox; z -= this.oz;
     if (a) for (const b of a) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + 0.5 && b.y1 > h && this.edge(b, x, z) < 0) h = b.y1;
     return h;
   }
@@ -156,22 +150,21 @@ export class City {
   // Building closest to swallowing an upright body. Fills this.nd (distance), this.nx, this.nz.
   near(x, z, r, y0, y1) {
     let best = null; this.nd = r; const i1 = Math.floor((x + r) / CELL), j1 = Math.floor((z + r) / CELL);
-    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) { const a = this.grid.get(i * 4096 + j); if (a) for (const b of a) if (y0 < b.y1 && y1 > b.y0 && x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1) { const d = this.edge(b, x, z); if (d < this.nd) { this.nd = d; best = b; this.nx = this.sx; this.nz = this.sz; } } }
+    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) { const a = this.cell(i, j); if (!a) continue; const X = x - this.ox, Z = z - this.oz; for (const b of a) if (y0 < b.y1 && y1 > b.y0 && X + r > b.x0 && X - r < b.x1 && Z + r > b.z0 && Z - r < b.z1) { const d = this.edge(b, X, Z); if (d < this.nd) { this.nd = d; best = b; this.nx = this.sx; this.nz = this.sz; } } }
     return best;
   }
   // Move a body (radius r, half height h) and slide along whatever it touches.
   // out: { ground, nx, nz, wall, ceil }
   move(pos, vel, r, h, dt, out) {
     out.ground = false; out.wall = null; out.nx = out.nz = 0; out.ceil = false; out.step = false; out.impact = 0;
-    const L = this.limit - r - 0.004, sp = vel.length(), n = Math.max(1, Math.ceil((sp * dt) / (r * 0.8))), s = dt / n;
+    const sp = vel.length(), n = Math.max(1, Math.ceil((sp * dt) / (r * 0.8))), s = dt / n;
     for (let i = 0; i < n; i++) {
       pos.x += vel.x * s; pos.z += vel.z * s;
       for (let q = 0; q < 3; q++) {
         const b = this.near(pos.x, pos.z, r, pos.y - h + 0.03, pos.y + h - 0.03); if (!b) break; const nx = this.nx, nz = this.nz, push = r - this.nd + 0.002;
-        if (b.y1 - (pos.y - h) < 1.3 && b.kind !== 9 && !this.near(pos.x, pos.z, r, b.y1 + 0.03, b.y1 + h * 2)) { pos.y = b.y1 + h + 0.02; if (vel.y < 0) vel.y = 0; out.step = true; continue; }
+        if (b.y1 - (pos.y - h) < 1.3 && !this.near(pos.x, pos.z, r, b.y1 + 0.03, b.y1 + h * 2)) { pos.y = b.y1 + h + 0.02; if (vel.y < 0) vel.y = 0; out.step = true; continue; }
         pos.x += nx * push; pos.z += nz * push; const vn = vel.x * nx + vel.z * nz; if (vn < 0) { vel.x -= nx * vn; vel.z -= nz * vn; out.impact = Math.max(out.impact, -vn); } out.wall = b; out.nx = nx; out.nz = nz;
       }
-      if (Math.abs(pos.x) > L || Math.abs(pos.z) > L) { const X = Math.abs(pos.x) > L; out.wall = LIMIT; out.nx = X ? -Math.sign(pos.x) : 0; out.nz = X ? 0 : -Math.sign(pos.z); out.impact = Math.abs(X ? vel.x : vel.z); pos.x = clamp(pos.x, -L, L); pos.z = clamp(pos.z, -L, L); if (X) vel.x = 0; else vel.z = 0; }
       const f0 = pos.y - h, c0 = pos.y + h; pos.y += vel.y * s; const b = this.near(pos.x, pos.z, r * 0.8, pos.y - h, pos.y + h);
       if (b) { if (vel.y <= 0 && f0 >= b.y1 - 0.7) { pos.y = b.y1 + h; out.ground = true; vel.y = 0; } else if (vel.y > 0 && c0 <= b.y0 + 0.7) { pos.y = b.y0 - h - 0.002; out.ceil = true; vel.y = 0; } }
       if (pos.y - h < 0) { pos.y = h; if (vel.y < 0) vel.y = 0; out.ground = true; }
@@ -181,23 +174,25 @@ export class City {
 
   // Light rails strung along the streets. Land on one and you ride it.
   makeRails(r) {
-    this.rails = []; const n = this.n; for (const ax of [0, 1]) for (let i = 1; i < n; i++) { let j = r.int(0, 2); while (j < n - 1) { const len = r.int(2, 4), h = r.range(9, 30), side = r.pick([-6.5, 6.5]); if (r() < 0.62) for (let k = j; k < Math.min(n, j + len); k++) { const c = this.cx(i) + side, a = this.cx(k), b = this.cx(k + 1), P = (t) => ax ? V(a + (b - a) * t, h - Math.sin(t * Math.PI) * 2.6, c) : V(c, h - Math.sin(t * Math.PI) * 2.6, a + (b - a) * t); let ok = true; for (let t = 0; t <= 1; t += 0.05) { const p = P(t); if (this.hit(p.x - 1.4, p.y - 1, p.z - 1.4, p.x + 1.4, p.y + 4, p.z + 1.4)) { ok = false; break; } } if (ok) this.rails.push({ ax, a, b, c, h, k, id: `${ax}:${i}:${side}:${h}` }); } j += len + r.int(1, 2); } }
+    this.rails = []; const n = this.n; for (const ax of [0, 1]) for (let i = 0; i < n; i++) { let j = r.int(0, 2); while (j < n - 1) { const len = r.int(2, 4), h = r.range(9, 30), side = r.pick([-6.5, 6.5]); if (r() < 0.62) for (let k = j; k < Math.min(n, j + len); k++) { const c = this.cx(i) + side, a = this.cx(k), b = this.cx(k + 1), P = (t) => ax ? V(a + (b - a) * t, h - Math.sin(t * Math.PI) * 2.6, c) : V(c, h - Math.sin(t * Math.PI) * 2.6, a + (b - a) * t); let ok = true; for (let t = 0; t <= 1; t += 0.05) { const p = P(t); if (this.hit(p.x - 1.4, p.y - 1, p.z - 1.4, p.x + 1.4, p.y + 4, p.z + 1.4)) { ok = false; break; } } if (ok) this.rails.push({ ax, a, b, c, h, k, id: `${ax}:${i}:${side}:${h}` }); } j += len + r.int(1, 2); } }
   }
   railAt(R, t, o) { const s = R.a + (R.b - R.a) * t, y = R.h - Math.sin(t * Math.PI) * 2.6; return R.ax ? o.set(s, y, R.c) : o.set(R.c, y, s); }
   // Rail close enough to grab, with where along it.
-  rail(p, reach) { for (const R of this.rails) { const s = R.ax ? p.x : p.z, c = R.ax ? p.z : p.x; if (Math.abs(c - R.c) > reach || s < R.a || s > R.b) continue; const t = (s - R.a) / (R.b - R.a), y = R.h - Math.sin(t * Math.PI) * 2.6; if (Math.abs(p.y - y) < reach) { this.rt = t; return R; } } return null; }
+  rail(p, reach) { for (const R of this.rails) { const s = R.ax ? p.x : p.z, c = R.ax ? p.z : p.x, dc = this.wrap(c - R.c); if (Math.abs(dc) > reach) continue; const oc = c - dc - R.c, m = (R.a + R.b) / 2, ds = this.wrap(s - m), os = s - ds - m; if (Math.abs(ds) > (R.b - R.a) / 2) continue; const t = 0.5 + ds / (R.b - R.a), y = R.h - Math.sin(t * Math.PI) * 2.6; if (Math.abs(p.y - y) < reach) { this.rt = t; return this.shift(R, os, oc); } } return null; }
+  shift(R, os, oc) { return { ...R, a: R.a + os, b: R.b + os, c: R.c + oc, os, oc }; }
+  // The rail that carries on from this one, if there is one.
+  nextRail(R, dir) { const q = this.rails.find((x) => x.id === R.id && x.k === (((R.k + dir) % this.n) + this.n) % this.n); return q && this.shift(q, (dir > 0 ? R.b : R.a - PITCH) - q.a, R.oc || 0); }
 
   mesh() { drawCity(this); }
-  update(cam, hero) { if ((this.sN = (this.sN || 0) - 1) < 0) { this.sN = 40; this.sort(cam); } this.U.uTime.value = G.time % 3600; this.U.uCam.value.copy(cam); this.U.uHero.value.copy(hero); driveCars(this, cam, G.time % 3600, G.fx); }
+  update(cam, hero) { if ((this.sN = (this.sN || 0) - 1) < 0) { this.sN = 40; this.sort(cam); } this.U.uTime.value = G.time % 3600; this.U.uCam.value.copy(cam); this.ground.position.set(cam.x, 0, cam.z);  this.U.uHero.value.copy(hero); driveCars(this, cam, G.time % 3600, G.fx); }
   // Nearest buildings are drawn first, so hidden ones cost almost nothing.
   sort(cam) {
-    for (const g of this.geos) { const L = g.list; for (const b of L) b.d = Math.max(b.x0 - cam.x, 0, cam.x - b.x1) ** 2 + Math.max(b.z0 - cam.z, 0, cam.z - b.z1) ** 2; L.sort((a, b) => a.d - b.d); const P = g.attributes.aPos, S = g.attributes.aSize, I = g.attributes.aInfo; L.forEach((b, i) => { P.setXYZ(i, b.x0, b.y0, b.z0); S.setXYZ(i, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0); I.setXYZW(i, b.seed, b.mix, b.kind, b.rad ?? -1); }); P.needsUpdate = S.needsUpdate = I.needsUpdate = true; }
+    for (const g of this.geos) { const L = g.list; for (const b of L) { const x = Math.abs(this.wrap((b.x0 + b.x1) / 2 - cam.x)) - (b.x1 - b.x0) / 2, z = Math.abs(this.wrap((b.z0 + b.z1) / 2 - cam.z)) - (b.z1 - b.z0) / 2; b.d = b.kind === 4 ? 1e9 : Math.max(x, 0) ** 2 + Math.max(z, 0) ** 2; } L.sort((a, b) => a.d - b.d); const P = g.attributes.aPos, S = g.attributes.aSize, I = g.attributes.aInfo; L.forEach((b, i) => { P.setXYZ(i, b.x0, b.y0, b.z0); S.setXYZ(i, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0); I.setXYZW(i, b.seed, b.mix, b.kind, b.rad ?? -1); }); P.needsUpdate = S.needsUpdate = I.needsUpdate = true; if (g.near) g.instanceCount = L.filter((b) => b.d < 170 * 170).length; }
   }
   dispose() { this.group.traverse((o) => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); this.group.removeFromParent(); }
 
   // Open spot at street level or on a roof near (x, z).
   spot(x, z, out) {
-    const lim = this.half - 6; x = clamp(x, -lim, lim); z = clamp(z, -lim, lim);
     return out.set(x, this.floor(x, z) + 1.5, z);
   }
 }

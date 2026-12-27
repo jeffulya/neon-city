@@ -77,12 +77,12 @@ export class Serpent {
   }
   // Buildings are solid to it. It slides round corners, and ducks under or over sky bridges.
   avoid(p, v, r, dt) {
-    let hit = null; for (let i = 0; i < 3; i++) { const o = G.city.near(p.x, p.z, r, p.y - 1.8, p.y + 1.8); if (!o || o.kind === 9) break; const nx = G.city.nx, nz = G.city.nz, push = r - G.city.nd; if (o.kind === 1) { const up = Math.abs(o.y1 + r - p.y) < Math.abs(p.y - (o.y0 - r)); p.y += clamp((up ? o.y1 + r + 0.1 : o.y0 - r - 0.1) - p.y, -40 * dt, 40 * dt); break; } p.x += nx * push; p.z += nz * push; hit = o; if (v) { const n = v.x * nx + v.z * nz; if (n < 0) { v.x -= nx * n; v.z -= nz * n; } this.wx = nx; this.wz = nz; } }
+    let hit = null; for (let i = 0; i < 3; i++) { const o = G.city.near(p.x, p.z, r, p.y - 1.8, p.y + 1.8); if (!o) break; const nx = G.city.nx, nz = G.city.nz, push = r - G.city.nd; if (o.kind === 1) { const up = Math.abs(o.y1 + r - p.y) < Math.abs(p.y - (o.y0 - r)); p.y += clamp((up ? o.y1 + r + 0.1 : o.y0 - r - 0.1) - p.y, -40 * dt, 40 * dt); break; } p.x += nx * push; p.z += nz * push; hit = o; if (v) { const n = v.x * nx + v.z * nz; if (n < 0) { v.x -= nx * n; v.z -= nz * n; } this.wx = nx; this.wz = nz; } }
     return hit;
   }
   // Next street crossing on the way to the player. It never cuts through a block.
   nextNode() {
-    const n = G.city.n, H = G.city.half, P = G.player.pos, at = (x) => clamp(Math.round((x + H) / PITCH), 1, n - 1), c0 = this.node || [at(this.pos.x), at(this.pos.z)], g = [at(P.x), at(P.z)]; let best = null, bs = 1e9; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = c0[0] + x, j = c0[1] + z; if (i < 1 || j < 1 || i > n - 1 || j > n - 1) continue; const s = Math.abs(i - g[0]) + Math.abs(j - g[1]) + rand(0, 1.3) + (this.back && this.back[0] === i && this.back[1] === j ? 1.6 : 0); if (s < bs) { bs = s; best = [i, j]; } }
+    const H = G.city.half, P = G.player.pos, at = (x) => Math.round((x + H) / PITCH), c0 = this.node || [at(this.pos.x), at(this.pos.z)], g = [at(P.x), at(P.z)]; let best = null, bs = 1e9; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = c0[0] + x, j = c0[1] + z; const s = Math.abs(i - g[0]) + Math.abs(j - g[1]) + rand(0, 1.3) + (this.back && this.back[0] === i && this.back[1] === j ? 1.6 : 0); if (s < bs) { bs = s; best = [i, j]; } }
     this.back = c0; this.node = best || c0; return V(G.city.cx(this.node[0]), clamp(P.y + rand(-6, 14), 9, 60), G.city.cx(this.node[1]));
   }
   get frac() { return ([...this.cores, this.head].reduce((s, c) => s + Math.max(0, c.hp), 0)) / this.total; }

@@ -3,7 +3,7 @@ import { THREE, V, G, clamp, rand, pick } from './util.js';
 import { NOISE } from './body.js';
 
 const NS = 170, UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), e = V(), n1 = V(), n2 = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = V();
-const HOT = { fire: new THREE.Color(1, 0.36, 0.06), char: new THREE.Color(0.035, 0.03, 0.036), volt: new THREE.Color(0.42, 0.62, 1), frost: new THREE.Color(0.55, 0.93, 1), mist: new THREE.Color(0.34, 0.5, 0.62), neon: new THREE.Color(0.25, 0.9, 1), pink: new THREE.Color(0.85, 0.2, 1), black: new THREE.Color(0, 0, 0), none: new THREE.Color(0, 0, 0) };
+export const HOT = { white: new THREE.Color(0.5, 0.52, 0.56), steam: new THREE.Color(1, 0.8, 0.7), glass: new THREE.Color(0.6, 0.7, 1), fire: new THREE.Color(1, 0.36, 0.06), char: new THREE.Color(0.035, 0.03, 0.036), volt: new THREE.Color(0.42, 0.62, 1), frost: new THREE.Color(0.55, 0.93, 1), mist: new THREE.Color(0.34, 0.5, 0.62), neon: new THREE.Color(0.25, 0.9, 1), pink: new THREE.Color(0.85, 0.2, 1), black: new THREE.Color(0, 0, 0), none: new THREE.Color(0, 0, 0) };
 export class Elem {
   constructor(scene, fx) {
     this.fx = fx; this.arcs = []; this.ice = []; this.si = 0; this.t = {};
@@ -26,7 +26,7 @@ export class Elem {
   // ---------- pieces ----------
   puff(p, v, size, life, body, alpha, hot, drag = 2.2) { const i = this.si = (this.si + 1) % NS, P = this.P; P.p0.setXYZ(i, p.x, p.y, p.z); P.v0.setXYZ(i, v.x, v.y, v.z); P.mi.setXYZW(i, G.time, life, size, drag); P.cb.setXYZW(i, body.r, body.g, body.b, alpha); P.ch.setXYZ(i, hot.r, hot.g, hot.b); this.dirty = true; }
   // Forked lightning. It keeps redrawing its path while it lives. Ends can be moving points.
-  arc(p, q, col = HOT.volt, o = {}) { if (this.arcs.length > (G.low ? 14 : 34)) this.arcs.shift(); this.arcs.push({ p: o.live ? p : p.clone(), q: o.live ? q : q.clone(), c: col, w: o.w ?? 0.13, l: o.life ?? 0.16, t: 0, f: o.fork ?? 2, j: o.jag ?? 0.17, r: 0, s: [] }); }
+  arc(p, q, col = HOT.volt, o = {}) { if (!isFinite(p.x + p.y + q.x + q.y + q.z)) { (globalThis.__nan ||= []).push(new Error().stack.split('\n').slice(2, 4).join('|')); return; } if (this.arcs.length > (G.low ? 14 : 34)) this.arcs.shift(); this.arcs.push({ p: o.live ? p : p.clone(), q: o.live ? q : q.clone(), c: col, w: o.w ?? 0.13, l: o.life ?? 0.16, t: 0, f: o.fork ?? 2, j: o.jag ?? 0.17, r: 0, s: [] }); }
   crystal(p, dir, len, life = 1.4, on) { if (this.ice.length > 90) this.ice.shift(); this.ice.push({ p: p.clone(), d: dir.clone().normalize(), l: len, w: len * rand(0.2, 0.32), t: 0, L: life * rand(0.85, 1.15), on, o: on ? p.clone().sub(on.pos) : null, r: rand(6.28) }); }
   scar(p, r, k, life = 2.2, col = HOT.volt) { const y = G.city.floor(p.x, p.z, p.y + 0.6); if (p.y - y > 4) return; const s = this.scars[this.ci = (this.ci + 1) % this.scars.length], u = s.m.material.uniforms; s.t = 0; s.d = life; s.m.visible = true; s.m.position.set(p.x, y + 0.06 + 0.004 * this.ci, p.z); s.m.scale.set(r, 1, r); s.m.rotation.y = rand(6.28); u.k.value = k; u.sd.value = rand(50); u.c.value.copy(col); u.rr.value = r; }
   thunder(p, col = HOT.volt) { const top = c.copy(p).add(d.set(rand(-7, 7), 46, rand(-7, 7))); this.arc(top, p, col, { w: 0.42, life: 0.3, fork: 5, jag: 0.1 }); this.arc(top, p, col, { w: 0.2, life: 0.22, fork: 3, jag: 0.14 }); this.fx.light(p, col, 9, 26, 0.3); this.scar(p, 4.5, 0, 1.3, col); }
@@ -60,7 +60,7 @@ export class Elem {
       if (k === 'frost') { for (let n = tick('m', 6 + 14 * w + 10 * fast + (dash ? 26 : 0)); n--;) { node(a, (Math.random() * 2) | 0, 3 + ((Math.random() * 4) | 0)); this.puff(a, b.copy(P.vel).multiplyScalar(0.1).add(c.set(rand(-0.6, 0.6), rand(-1.4, 0), rand(-0.6, 0.6))), rand(0.35, 0.8) * (dash ? 2 : 1), rand(0.5, 0.9), HOT.mist, 0.24, HOT.none); } for (let n = tick('n', 16 + 20 * w); n--;) { node(a, (Math.random() * 2) | 0, 5); this.fx.spark(a, c.set(rand(-1.5, 1.5), rand(-2, 1), rand(-1.5, 1.5)), HOT.frost, 0.7, 0.05, 1, 0.01, 4); } if ((dash || st === 'slam') && tick('i', 40)) { const f = G.city.floor(P.pos.x, P.pos.z, P.pos.y); if (P.pos.y - f < 5) this.crystal(a.set(P.pos.x + rand(-1, 1), f - 0.1, P.pos.z + rand(-1, 1)), b.copy(P.vel).normalize().multiplyScalar(-0.5).add(UP), rand(0.7, 1.7), 1.3); } }
       if (k === 'neon' && (dash || fast > 0.8)) for (let n = tick('s', dash ? 44 : 14 * fast); n--;) { node(a, (Math.random() * 4) | 0, 6); this.trail(a, c.copy(P.vel).multiplyScalar(-1).normalize(), Math.random() < 0.6 ? HOT.neon : HOT.pink, dash ? 3.4 : 1.8); }
     }
-    if (dash && S.volt && tick('v', 24)) { (this.lv ||= V()); if (this.lv.distanceTo(P.pos) < 16) this.arc(this.lv, P.pos, HOT.volt, { w: 0.24, life: 0.34, fork: 2, jag: 0.12 }); this.lv.copy(P.pos); }
+    if (dash && S.volt && tick('v', 24)) { (this.lv ||= V()); if (this.lv.distanceTo(P.pos) < 16) this.arc(this.lv, P.pos, S.el === 'plasma' ? HOT.pink : S.el === 'glass' ? HOT.glass : HOT.volt, { w: 0.24, life: 0.34, fork: 2, jag: 0.12 }); this.lv.copy(P.pos); }
   }
   trail(p, back, col, len) { this.streaks ||= []; if (this.streaks.length < 40) this.streaks.push({ p: p.clone(), q: p.clone().addScaledVector(back, len), c: col, t: 0.2 }); }
   // Enemies wear what was done to them.
