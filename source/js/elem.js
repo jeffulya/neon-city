@@ -40,7 +40,7 @@ export class Elem {
   thunder(p, col = HOT.volt) { const top = c.copy(p).add(d.set(rand(-7, 7), 46, rand(-7, 7))); this.arc(top, p, col, { w: 0.42, life: 0.3, fork: 5, jag: 0.1 }); this.arc(top, p, col, { w: 0.2, life: 0.22, fork: 3, jag: 0.14 }); this.fx.light(p, col, 9, 26, 0.3); this.scar(p, 4.5, 0, 1.3, col); }
   // ---------- what each power does with them ----------
   kinds(S) { return S.els?.length ? S.els : ['neon']; }
-  hit(S, p, dir, big) {
+  hit(S, p, dir, big) { if (G.swarm?.n > 30) { if (this.hF !== G.real) { this.hF = G.real; this.hN = 0; } if (++this.hN > 3) return; }
     for (const k of this.kinds(S)) {
       if (k === 'fire') { for (let i = 0; i < (big ? 7 : 3); i++) this.puff(p, a.copy(dir).multiplyScalar(rand(2, big ? 14 : 8)).add(b.set(rand(-4, 4), rand(0, 5), rand(-4, 4))), rand(0.9, big ? 2.4 : 1.3), rand(0.45, big ? 1.1 : 0.7), HOT.char, 0.8, HOT.fire); this.fx.burst(p, HOT.fire, big ? 26 : 9, big ? 22 : 13, { dir, bias: 0.5, life: 0.75, size: 0.07, drag: 2, grav: -3, stretch: 0.02 }); }
       if (k === 'volt') for (let i = 0; i < (big ? 6 : 2); i++) this.arc(p, a.copy(p).add(b.set(rand(-1, 1), rand(-0.7, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.6, big ? 6 : 3))).addScaledVector(dir, big ? 1.5 : 0.6), HOT.volt, { w: big ? 0.15 : 0.09, life: rand(0.1, 0.24), fork: big ? 2 : 1 });

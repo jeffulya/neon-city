@@ -34,7 +34,7 @@ export const KIND_COLOR = { fight: '#ff5a6e', move: '#5ff2ff', body: '#5dff9b', 
 export const KIND_NAME = { fight: 'Attack', move: 'Movement', body: 'Survival', element: 'Element', weapon: 'Weapon', power: 'Power' };
 
 export const DIFF = {
-  flow:   { name: 'Flow', text: 'Forgiving. Heal with every knockout, and get one second chance per run. Holding attack works, but enemies break free of it.', hurt: 0.6, tele: 1.2, hp: 1, heal: 1, lines: 2, auto: true, sky: true, score: 1, spd: 1 },
+  flow:   { name: 'Flow', text: 'Forgiving. Heal with every knockout, and get one second chance per run.', hurt: 0.6, tele: 1.2, hp: 1, heal: 1, lines: 2, auto: true, sky: true, score: 1, spd: 1 },
   hero:   { name: 'Hero', text: 'The intended challenge. Tap out your combos, and dodge at the last moment to nearly stop time.', hurt: 1.05, tele: 1, hp: 1.15, lines: 0, auto: false, sky: true, score: 1.5, spd: 1 },
   legend: { name: 'Legend', text: 'Full control. Time every hit yourself, and cables only grab real buildings.', hurt: 1.45, tele: 0.8, hp: 1.15, lines: 0, auto: false, sky: false, score: 2.5, spd: 1.08 },
 };

@@ -80,7 +80,7 @@ export class FX {
   spark(p, v, c, life = 0.4, size = 0.1, drag = 3, stretch = 0.04, grav = 0) {
     const i = this.pi = (this.pi + 1) % NP, P = this.P; P.p0.setXYZ(i, p.x, p.y, p.z); P.v0.setXYZ(i, v.x, v.y, v.z); P.cl.setXYZ(i, c.r, c.g, c.b); P.mi.setXYZW(i, G.time, life, size, drag); P.m2.setXY(i, stretch, grav); this.pd = true;
   }
-  burst(p, c, n = 14, sp = 16, o = {}) {
+  burst(p, c, n = 14, sp = 16, o = {}) { if (G.swarm?.n > 30 && (this.bN = (this.bN || 0) + 1) > 9) return; 
     n = Math.ceil(n * (G.low ? 0.6 : 1));
     for (let i = 0; i < n; i++) { const a = rand(6.283), y = rand(-1, 1), r = Math.sqrt(1 - y * y), s = sp * rand(0.35, 1); T1.set(Math.cos(a) * r * s, y * s, Math.sin(a) * r * s); if (o.dir) T1.addScaledVector(o.dir, sp * (o.bias ?? 0.8)); this.spark(p, T1, c, (o.life || 0.4) * rand(0.6, 1.2), (o.size || 0.12) * rand(0.6, 1.3), o.drag || 4, o.stretch ?? 0.035, o.grav || 0); }
   }
@@ -116,7 +116,7 @@ bolt(a, b, c) { this.el.arc(a, b, c, { w: 0.17, life: 0.26, fork: 3, jag: 0.14 }
   // Same, for things that glow every frame.
   lamp(p, c, power, range) { (this.now ||= []).push({ p, c, k: power, r: range, now: true }); }
   relight(cam) { const L = [...this.lights.map((l) => ({ ...l, k: l.k * (1 - l.t / l.d) ** 1.5 })), ...(this.now || [])].sort((a, b) => b.k / (12 + b.p.distanceTo(cam)) - a.k / (12 + a.p.distanceTo(cam))); for (let i = 0; i < NLT; i++) { const l = L[i]; if (l) { LU.uLP.value[i].set(l.p.x, l.p.y, l.p.z, l.r); LU.uLC.value[i].set(l.c.r * l.k, l.c.g * l.k, l.c.b * l.k); } else { LU.uLP.value[i].set(0, -999, 0, 1); LU.uLC.value[i].set(0, 0, 0); } } if (this.now) this.now.length = 0; }
-  begin() { this.fn = 0; this.ln = 0; this.G0.n = this.G1.n = 0; }
+  begin() { this.bN = 0; this.fn = 0; this.ln = 0; this.G0.n = this.G1.n = 0; }
 
   update(dt) {
     this.U.uT.value = G.time; this.el.update(dt); for (let i = this.lights.length - 1; i >= 0; i--) if ((this.lights[i].t += dt) >= this.lights[i].d) this.lights.splice(i, 1);
