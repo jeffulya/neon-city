@@ -11,9 +11,9 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); }); // losing focus is normal on phones, so it must never pause the game or drop a finger
     const o = { passive: false };
     root.addEventListener('pointerdown', (e) => this.down(e), o); addEventListener('pointermove', (e) => this.move(e), o); addEventListener('pointerup', (e) => this.up(e)); addEventListener('pointercancel', (e) => this.up(e));
-    root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('touchstart', (e) => { if (this.live) e.preventDefault(); }, o); root.addEventListener('touchmove', (e) => { if (this.live) e.preventDefault(); }, o);
+    root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('touchstart', (e) => { if (this.live && !e.target.closest('button')) e.preventDefault(); }, o); root.addEventListener('touchmove', (e) => { if (this.live) e.preventDefault(); }, o);
   }
-  static MAP = { Space: 'jump', KeyF: 'swing', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'drive', KeyQ: 'drive', Escape: 'pause', KeyP: 'pause' };
+  static MAP = { Space: 'jump', KeyF: 'swing', KeyC: 'dodge', KeyQ: 'dodge', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'drive', Escape: 'pause', KeyP: 'pause' };
   key(e, on) {
     if (e.repeat) { if (this.live) e.preventDefault(); return; }
     if (on) { this.keys.add(e.code); this.setDev('keys'); } else this.keys.delete(e.code);
@@ -28,7 +28,7 @@ export class Input {
   btnAt(x, y) { let best = null, bd = 1.35; for (const b of this.btns) { if (b.id === 'drive' && !G.driveReady) continue; const d = Math.hypot(x - b.x, y - b.y) / b.r; if (d < bd) { bd = d; best = b; } } return best; }
   down(e) {
     if (!this.live || e.target.closest('button')) return; const [x, y] = this.at(e);
-    if (e.pointerType === 'mouse') { this.setDev('keys'); if (!document.pointerLockElement && this.root.requestPointerLock) { try { const p = this.root.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here: the camera steers itself */ } } const a = e.button === 0 ? 'attack' : e.button === 2 ? 'heavy' : 'dash'; this.press[a] = true; this.keys.add('m' + e.button); return; }
+    if (e.pointerType === 'mouse') { this.setDev('keys'); if (!document.pointerLockElement && this.root.requestPointerLock) { try { const p = this.root.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here: the camera steers itself */ } } const a = e.button === 0 ? 'attack' : e.button === 2 ? 'heavy' : 'dodge'; this.press[a] = true; this.keys.add('m' + e.button); return; }
     this.setDev('touch'); e.preventDefault(); this.lastT = performance.now(); try { if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); } catch { /* nothing to release */ } const p = { x, y, sx: x, sy: y, kind: 'look' }; const W = this.rot ? innerHeight : innerWidth;
     const b = this.btnAt(x, y);
     if (b) { p.kind = 'btn'; p.b = b.id; this.press[b.id] = true; b.el.classList.add('on'); }
@@ -55,7 +55,7 @@ export class Input {
     const k = this.keys, d = (a) => (k.has(a) ? 1 : 0); let x = 0, y = 0;
     x = d('KeyD') + d('ArrowRight') - d('KeyA') - d('ArrowLeft'); y = d('KeyW') + d('ArrowUp') - d('KeyS') - d('ArrowDown'); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (this.stick) { const R = 52, p = this.stick, dx = p.x - p.sx, dy = p.y - p.sy, q = Math.hypot(dx, dy) || 1, m = clamp(q / R, 0, 1), c = Math.min(q, R); this.els.knob.style.transform = `translate(${(dx / q) * c}px,${(dy / q) * c}px)`; const a = m < 0.16 ? 0 : Math.min(1, (m - 0.16) / 0.6); x = (dx / q) * a; y = (-dy / q) * a; }
-    this.spT = d('Space') ? (this.spT || 0) + dt : 0; this.hold.jump = !!d('Space') || this.touchHeld('jump'); this.hold.attack = !!(d('KeyJ') || d('m0')) || this.touchHeld('attack'); this.hold.swing = this.touchHeld('swing') || this.spT > 0.2 || !!d('KeyF');
+    this.spT = d('Space') ? (this.spT || 0) + dt : 0; this.hold.jump = !!d('Space') || this.touchHeld('jump'); this.hold.attack = !!(d('KeyJ') || d('m0')) || this.touchHeld('attack'); this.hold.swing = this.touchHeld('swing') || this.spT > 0.2 || !!d('KeyF'); this.hold.glide = this.touchHeld('jump') || !!d('KeyV');
     // game controller (Xbox layout)
     let pads = []; try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch { /* blocked by the viewer */ }
     const g = pads.find((q) => q && q.connected && q.buttons.length > 9);
@@ -66,8 +66,8 @@ export class Input {
       if (gx || gy || rx || ry || g.buttons.some((b) => b.pressed)) this.setDev('pad');
       if (gx || gy) { x = gx; y = -gy; } this.lx += rx * Math.abs(rx) * 3.4 * dt * this.sens; this.ly += ry * Math.abs(ry) * 2.4 * dt * this.sens;
       const was = this.pads, now = { a: B(0), b: B(1), x: B(2), y: B(3), lb: B(4), rb: B(5), lt: B(6), rt: B(7), st: B(9), up: B(12) || g.axes[1] < -0.6, down: B(13) || g.axes[1] > 0.6, left: B(14) || g.axes[0] < -0.6, right: B(15) || g.axes[0] > 0.6 }, hit = (q) => now[q] && !was[q];
-      if (hit('a')) this.press.jump = true; if (hit('rt')) this.press.swing = true; if (hit('x')) this.press.attack = true; if (hit('y')) this.press.heavy = true; if (hit('b') || hit('lt')) this.press.dash = true; if (hit('rb') || hit('lb')) this.press.drive = true; if (hit('st')) this.press.pause = true;
-      this.aT = now.a ? (this.aT || 0) + dt : 0; this.hold.jump ||= now.a; this.hold.swing ||= this.aT > 0.2 || now.rt; this.hold.attack ||= now.x;
+      if (hit('a')) this.press.jump = true; if (hit('rt')) this.press.swing = true; if (hit('x')) this.press.attack = true; if (hit('y')) this.press.heavy = true; if (hit('b')) this.press.dodge = true; if (hit('lt') || hit('lb')) this.press.dash = true; if (hit('rb')) this.press.drive = true; if (hit('st')) this.press.pause = true;
+      this.hold.jump ||= now.a; this.hold.glide ||= now.a; this.hold.swing ||= now.rt; this.hold.attack ||= now.x;
       if (!this.live) { for (const q of ['up', 'down', 'left', 'right']) if (hit(q)) this.nav.push(q); if (hit('a')) this.nav.push('ok'); if (hit('b')) this.nav.push('back'); }
       this.pads = now;
     }

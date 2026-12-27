@@ -5,10 +5,11 @@ import { Rival, Serpent, Colossus } from './bosses.js';
 import { C } from './fx.js';
 import { PITCH } from './city.js';
 
-// A full run: three acts of four stages. par = seconds for the speed bonus.
+// A full run: three acts. par = seconds for the speed bonus.
 export const PLAN = [
   { kind: 'clear', name: 'First blood', quota: 18, cap: 6, mix: { runner: 5, drone: 1 }, par: 70, n: 7, theme: 'neon' },
   { kind: 'chase', name: 'Catch the couriers', targets: 2, cap: 3, mix: { runner: 3, drone: 1 }, time: 120, par: 60, n: 9, theme: 'neon' },
+  { kind: 'collect', name: 'Lost signal', shards: 34, need: 22, relics: 2, cap: 4, mix: { runner: 4, drone: 2 }, par: 110, n: 9, theme: 'neon' },
   { kind: 'clear', name: 'Rooftop brawl', quota: 30, cap: 8, mix: { runner: 5, drone: 2, blade: 1 }, elite: 1, par: 95, n: 7, theme: 'neon' },
   { kind: 'boss', name: 'Vanta', boss: 'rival', cap: 0, par: 100, n: 7, theme: 'neon' },
   { kind: 'clear', name: 'Heavy company', quota: 34, cap: 9, mix: { runner: 5, drone: 2, brute: 1.4 }, elite: 1, par: 100, n: 7, theme: 'acid' },
@@ -16,17 +17,22 @@ export const PLAN = [
   { kind: 'clear', name: 'Blade gang', quota: 40, cap: 10, mix: { runner: 4, drone: 2, blade: 2.5, brute: 0.6 }, elite: 2, par: 115, n: 7, theme: 'acid' },
   { kind: 'boss', name: 'The Leviathan', boss: 'serpent', cap: 2, mix: { drone: 1, runner: 1 }, par: 130, n: 9, theme: 'acid' },
   { kind: 'clear', name: 'Lockdown', quota: 46, cap: 11, mix: { runner: 4, drone: 3, blade: 2.5, brute: 1.6 }, elite: 2, par: 125, n: 7, theme: 'royal' },
+  { kind: 'collect', name: 'City of secrets', shards: 50, need: 32, relics: 3, cap: 7, mix: { runner: 3, drone: 2, blade: 2, brute: 0.6 }, par: 160, n: 11, theme: 'royal' },
   { kind: 'chase', name: 'No one gets away', targets: 4, cap: 5, mix: { runner: 2, blade: 2, drone: 1 }, time: 150, par: 95, n: 9, theme: 'royal' },
   { kind: 'clear', name: 'The whole city', quota: 56, cap: 13, mix: { runner: 4, drone: 3, blade: 3, brute: 2 }, elite: 3, par: 150, n: 9, theme: 'royal' },
   { kind: 'boss', name: 'The Colossus', boss: 'colossus', cap: 3, mix: { runner: 2, drone: 1 }, par: 170, n: 9, arena: 2, theme: 'royal' },
 ];
 export const KIND = {
   clear: ['Knock out everyone', 'Finish fast for a better reward.'],
-  chase: ['Run them down', 'They tire after every burst of speed. Launch when you get close.'],
+  chase: ['Run them down', 'They tire after every burst of speed. Dash to close the gap.'],
+  collect: ['Search the city', 'Shards line the rails, walls and rooftops.'],
   escape: ['Do not stop', 'Swing through every gate. It is right behind you.'],
   boss: ['Boss fight', 'Watch for the red warnings, and dodge at the last moment.'],
 };
 const BOSS_TIP = { rival: 'Keep hitting to break its guard, then unload.', serpent: 'Destroy the glowing cores along its back.', colossus: 'Break the glowing joints, then hit the heart.' };
+
+export const PUPS = { rage: ['Rage', 'Double damage', '#ff5a4a', C.red], haste: ['Haste', 'Everything faster', '#5dff9b', C.green], shield: ['Shield', 'Blocks two hits', '#9ff0ff', C.frost], heal: ['Repair', 'Health back', '#ff7ad0', C.pink] };
+export function explorePlan(w) { return { kind: 'collect', name: ['The old quarter', 'Glass heights', 'Midnight mile', 'The undercity', 'Crown district'][w % 5], shards: 40 + Math.min(40, w * 5), need: 30 + Math.min(34, w * 4), relics: 3 + Math.min(3, (w / 2) | 0), cap: Math.min(11, 4 + w), mix: { runner: 4, drone: 2, blade: w > 0 ? 1 + w * 0.3 : 0, brute: w > 1 ? 0.6 + w * 0.15 : 0 }, par: 170 + w * 12, n: 11, theme: ['neon', 'royal', 'acid'][w % 3] }; }
 
 export function endlessPlan(w) {
   const b = w % 5 === 4; if (b) return { kind: 'boss', name: `Wave ${w + 1}`, boss: ['rival', 'serpent', 'colossus'][((w / 5) | 0) % 3], cap: 3, mix: { runner: 2, drone: 1 }, par: 150, n: 9, arena: ((w / 5) | 0) % 3 === 2 ? 2 : 0, theme: ['neon', 'acid', 'royal'][((w / 5) | 0) % 3] };
@@ -36,16 +42,42 @@ export function endlessPlan(w) {
 const a = V(), b = V();
 export class Stage {
   constructor(plan, idx) {
-    this.p = plan; this.i = idx; this.t = 0; this.kills = 0; this.spawned = 0; this.sT = 0.6; this.done = false; this.eliteN = 0; this.gates = []; this.gi = 0; this.k = 1 + idx * 0.2 + Math.max(0, idx - 11) * 0.12; this.dk = 1 + idx * 0.075;
-    G.maxAtk = 2 + Math.min(4, Math.floor(idx / 2.5)); G.aggro = 0.85 + Math.min(1.1, idx * 0.055); G.nextAtk = 3.5; this.caught = 0;
+    this.p = plan; this.i = idx; this.t = 0; this.kills = 0; this.spawned = 0; this.sT = 0.6; this.done = false; this.eliteN = 0; this.gates = []; this.gi = 0; this.k = 1 + idx * 0.2 + Math.max(0, idx - 11) * 0.12; this.dk = 1 + idx * 0.075; if (idx > 13) { const x = idx - 13; this.k *= 1.045 ** x; this.dk *= 1.05 ** x; }
+    G.maxAtk = 2 + Math.min(4, Math.floor(idx / 2.5)); G.aggro = 0.85 + Math.min(1.1, idx * 0.055); G.nextAtk = 3.5; this.caught = 0; this.got = 0; this.relics = 0; this.pT = 11;
   }
   start() {
     const p = this.p, P = G.player; if (p.kind === 'chase') for (let i = 0; i < p.targets; i++) { const e = this.add('courier', this.around(45 + i * 12, 70 + i * 12)); e.target = true; }
-    if (p.kind === 'boss') { const at = V(P.pos.x + P.face.x * 45, 0, P.pos.z + P.face.z * 45), k = 1 + (this.i - 3) * 0.11; if (p.boss === 'rival') { this.boss = new Rival(G.city.spot(at.x, at.z, V()).setY(30), this.i < 5 ? (G.diff.heal ? 0.8 : 1) : 1 + this.i * 0.17); G.enemies.push(this.boss); } else { this.boss = p.boss === 'serpent' ? new Serpent(at.setY(40), k) : new Colossus(V(0, 0, 0), k); G.big.push(this.boss); } G.snd.play('boss'); }
+    if (p.kind === 'boss') { const at = V(P.pos.x + P.face.x * 45, 0, P.pos.z + P.face.z * 45), k = (1 + (this.i - 4) * 0.1) * 1.04 ** Math.max(0, this.i - 13); if (p.boss === 'rival') { this.boss = new Rival(G.city.spot(at.x, at.z, V()).setY(30), this.i < 5 ? (G.diff.heal ? 0.8 : 1) : (1 + this.i * 0.17) * 1.04 ** Math.max(0, this.i - 13)); G.enemies.push(this.boss); } else { this.boss = p.boss === 'serpent' ? new Serpent(at.setY(40), k) : new Colossus(V(0, 0, 0), k); G.big.push(this.boss); } G.snd.play('boss'); }
     if (p.kind === 'escape') { this.route(); this.hunter = new Serpent(V(P.pos.x - P.face.x * 55, 26, P.pos.z - P.face.z * 55), 1 + this.i * 0.05, true); G.big.push(this.hunter); G.snd.play('boss'); }
+    if (p.kind === 'collect') this.scatter();
     if (p.kind === 'free') { for (let i = 0; i < 8; i++) this.add('dummy', this.around(18, 70)); this.route(true); }
   }
   get tip() { return this.p.boss ? BOSS_TIP[this.p.boss] : KIND[this.p.kind]?.[1] || ''; }
+  // Hide shards in trails that show off the city: along rails, up walls, over roofs and through swing arcs.
+  scatter() {
+    const c = G.city, n = c.n, B = c.boxes.filter((b) => b.kind === 0 && b.y0 === 0 && b.y1 > 18 && b.y1 < 95), used = new Set(), put = (x, y, z, relic) => G.items.push({ pos: V(x, y, z), relic, t: Math.random() * 6, bx: x, by: y, bz: z }); let left = this.p.shards, k = 0; const spot = () => { for (let i = 0; i < 40; i++) { const b = pick(B); if (!used.has(b)) { used.add(b); return b; } } return pick(B); };
+    while (left > 0) { const m = Math.min(left, 5), t = k++ % 4; left -= m;
+      if (t === 0 && c.rails.length) { const R = pick(c.rails); for (let i = 0; i < m; i++) { c.railAt(R, (i + 0.5) / m, a); put(a.x, a.y + 1.6, a.z); } }
+      else if (t === 1) { const b = spot(), x = (b.x0 + b.x1) / 2, s = Math.random() < 0.5 ? b.z0 - 1.5 : b.z1 + 1.5; for (let i = 0; i < m; i++) put(x, 5 + (i / m) * (Math.min(b.y1, 60) - 4), s); }
+      else if (t === 2) { const b = spot(), x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; let y = b.y1; for (const q of c.boxes) if (q.y0 >= b.y1 - 1 && x > q.x0 - 4 && x < q.x1 + 4 && z > q.z0 - 4 && z < q.z1 + 4) y = Math.max(y, q.y1); for (let i = 0; i < m; i++) { const q = (i / m) * 6.283; put(x + Math.cos(q) * 3.4, y + 2.2, z + Math.sin(q) * 3.4); } }
+      else { const i0 = 1 + ((Math.random() * (n - 2)) | 0), j0 = 1 + ((Math.random() * (n - 2)) | 0), ax = Math.random() < 0.5, h = rand(12, 26); for (let i = 0; i < m; i++) { const u = i / (m - 1 || 1), s = -26 + 52 * u, y = h - Math.sin(u * Math.PI) * 7; ax ? put(c.cx(i0) + s, y, c.cx(j0)) : put(c.cx(i0), y, c.cx(j0) + s); } } }
+    const far = B.filter((b) => !used.has(b) && Math.hypot((b.x0 + b.x1) / 2 - G.player.pos.x, (b.z0 + b.z1) / 2 - G.player.pos.z) > 90); for (let i = 0; i < this.p.relics; i++) { const b = far.length ? far.splice((Math.random() * far.length) | 0, 1)[0] : spot(), x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; put(x, c.floor(x, z) + 3.2, z, true); }
+  }
+  nextItem() { if (this.p.kind !== 'collect' || this.done) return null; const P = G.player.pos, need = this.got < this.p.need; let b = null, d = 1e9; for (const q of G.items) { if (!q.relic && !need) continue; const D = q.pos.distanceTo(P) * (q.relic && need ? 1.5 : 1); if (D < d) { d = D; b = q; } } return b; }
+  collect(dt) {
+    const P = G.player; for (let i = G.items.length - 1; i >= 0; i--) { const q = G.items[i], D = q.pos.distanceTo(P.pos); q.t += dt; if (q.wait > 0) { q.wait -= dt; q.v.y -= 30 * dt; q.pos.addScaledVector(q.v, dt); const f = G.city.floor(q.pos.x, q.pos.z, q.pos.y + 1) + 1.4; if (q.pos.y < f) { q.pos.y = f; q.v.set(0, 0, 0); } continue; }
+      if (q.relic) { if (!q.guard && D < 62) { q.guard = true; G.ui.pop('Guarded relic', 'gold'); for (let k = 0; k < 3 + Math.min(3, (this.i / 3) | 0); k++) this.add(k === 0 && this.i > 3 ? 'blade' : this.pickType(), G.city.spot(q.pos.x + rand(-13, 13), q.pos.z + rand(-13, 13), V())); } if (D < 4.4) { G.items.splice(i, 1); this.relics++; G.snd.play('power'); G.fx.ring(q.pos, 16, C.gold, 0.7); G.fx.goo(q.pos, [1, 0.75, 0.15, 0.9], 22, 20, null, 0.4); G.ui.pop(`Relic ${this.relics} of ${this.p.relics}`, 'gold'); G.slowmo(0.35, 0.4); P.gain(0.35); G.score(1500); G.run.hp = Math.min(P.st.maxHp, G.run.hp + 15); } continue; }
+      if (D < 13) q.pos.addScaledVector(a.subVectors(P.pos, q.pos), Math.min(1, dt * (20 - D) * 0.75)); if (D < 3.4) { G.items.splice(i, 1); this.got++; this.cs = this.t - (this.ct || 0) < 2 ? (this.cs || 0) + 1 : 0; this.ct = this.t; G.snd.play('shard', 1 + Math.min(12, this.cs) * 0.06); G.fx.burst(P.pos, C.hero, 9, 13, { life: 0.35 }); P.gain(0.02); P.touch(); G.score(80 + this.cs * 15); P.addStyle(0.05, 'shard' + (this.cs % 2)); G.run.hp = Math.min(P.st.maxHp, G.run.hp + 0.5); } }
+    if (this.got >= this.p.need && this.relics >= this.p.relics) this.finish();
+  }
+  // Getting hit knocks shards loose. They land nearby, so you can grab them again.
+  onHurt() { if (this.p.kind !== 'collect' || this.got < 1) return; const n = Math.min(3, this.got), P = G.player; this.got -= n; for (let i = 0; i < n; i++) { const q = Math.random() * 6.283; G.items.push({ pos: P.pos.clone(), t: 0, wait: 1.1, v: V(Math.cos(q) * 15, 16, Math.sin(q) * 15) }); } G.ui.pop(`Dropped ${n} shards`, 'red'); }
+  // Timed boosts appear ahead of you as bright capsules under a beam of light.
+  powerups(dt) {
+    const P = G.player; this.pT -= dt; if (this.pT <= 0 && G.pups.length < 2 && this.p.kind !== 'free') { this.pT = rand(15, 23); const low = G.run.hp / P.st.maxHp < 0.45, k = low && Math.random() < 0.65 ? 'heal' : pick(['rage', 'haste', 'shield', 'rage', 'haste']), p = this.around(24, 52); p.y += 2.2; G.pups.push({ k, pos: p, t: 0, col: PUPS[k][2], c: PUPS[k][3] }); G.ui.pop(`${PUPS[k][0]} nearby`, 'green'); }
+    for (let i = G.pups.length - 1; i >= 0; i--) { const q = G.pups[i], D = q.pos.distanceTo(P.pos); q.t += dt; if (D < 11) q.pos.addScaledVector(a.subVectors(P.pos, q.pos), Math.min(1, dt * 4)); if (q.t > 32) { G.pups.splice(i, 1); continue; } if (D < 4) { G.pups.splice(i, 1); this.boost(q.k, q.pos); } }
+  }
+  boost(k, p) { const P = G.player, B = P.boost, [n, t, , c] = PUPS[k]; if (k === 'heal') G.run.hp = Math.min(P.st.maxHp, G.run.hp + 40); else if (k === 'shield') B.shield = 2; else B[k] = 12; G.snd.play('power'); G.fx.ring(p, 14, c, 0.6); G.fx.burst(p, c, 14, 26, { life: 0.6, size: 0.12 }); G.fx.goo(p, [c.r * 0.7, c.g * 0.7, c.b * 0.7, 0.4], 14, 20, null, 0.3); P.pup.poke(b.set(0, 1, 0), 0.9); P.pup.flash = 1; G.slowmo(0.3, 0.45); G.fovKick = 1; G.shake = Math.max(G.shake, 0.4); G.inp.buzz(120, 0.8); G.ui.banner(n, t, PUPS[k][2]); }
   // Gates: a path along the streets, one or two blocks apart.
   route(loop) {
     const n = G.city.n, P = G.player, r = []; let i = clamp(Math.round((P.pos.x + G.city.half) / PITCH), 1, n - 1), j = clamp(Math.round((P.pos.z + G.city.half) / PITCH), 1, n - 1), dir = Math.abs(P.face.x) > Math.abs(P.face.z) ? [Math.sign(P.face.x), 0] : [0, Math.sign(P.face.z) || 1];
@@ -67,7 +99,7 @@ export class Stage {
         this.sT = clear ? 7.2 : p.kind === 'boss' ? rand(8, 12) : rand(4, 7); } }
     if (p.kind === 'clear' && this.kills >= p.quota) this.finish();
     if (p.kind === 'chase') { if (this.caught >= p.targets) this.finish(); else if (this.t > p.time) { this.over = true; if (!P.dead) { G.run.hp -= 2 * dt; if (G.run.hp <= 1) { G.run.hp = 1; P.inv = 0; P.perf = 0; P.hurt(999, P.pos); } } } }
-    if (this.gates.length) this.gate(dt);
+    if (this.gates.length) this.gate(dt); if (p.kind === 'collect') this.collect(dt); this.powerups(dt);
     if (p.kind === 'free' && G.enemies.filter((e) => e.alive).length < 8) this.add('dummy', this.around(20, 60));
   }
   gate(dt) {
@@ -79,11 +111,12 @@ export class Stage {
     this.kills++; if (this.p.kind === 'clear' && this.kills === this.p.quota) G.slowmo(0.2, 0.9); if (e.elite) { G.pickups.push({ pos: e.pos.clone(), t: 0 }); }
   }
   bossDown() { G.slowmo(0.15, 1.6); this.finish(2.6); }
-  finish(wait = 1.5) { if (this.done) return; this.done = true; if (this.hunter) { this.hunter.alive = false; this.hunter.dt = 0; } G.orbs.length = 0; for (const e of G.enemies) if (e.alive && !e.boss) { e.hp = 0; e.elite = false; e.alive = false; e.t = 0; e.vel.set(rand(-8, 8), 12, rand(-8, 8)); e.threat = 0; } G.snd.play('clear'); G.player.inv = 9; G.cleared(wait); }
+  finish(wait = 1.5) { if (this.done) return; this.done = true; if (this.hunter) { this.hunter.alive = false; this.hunter.dt = 0; } G.orbs.length = G.items.length = G.pups.length = 0; for (const e of G.enemies) if (e.alive && !e.boss) { e.hp = 0; e.elite = false; e.alive = false; e.t = 0; e.vel.set(rand(-8, 8), 12, rand(-8, 8)); e.threat = 0; } G.snd.play('clear'); G.player.inv = 9; G.cleared(wait); }
   // Shown at the top of the screen.
   hud() {
     const p = this.p; if (p.kind === 'clear') return { main: `${Math.max(0, p.quota - this.kills)}`, sub: 'left', k: this.kills / p.quota, time: this.t, par: p.par };
     if (p.kind === 'chase') return { main: `${this.caught}/${p.targets}`, sub: this.over ? 'Overtime: you are losing health' : 'caught', k: clamp(1 - this.t / p.time, 0, 1), time: Math.max(0, p.time - this.t), warn: p.time - this.t < 15 };
+    if (p.kind === 'collect') return { main: `${Math.min(this.got, p.need)}/${p.need}`, sub: `shards, ${this.relics} of ${p.relics} relics`, k: (Math.min(1, this.got / p.need) * 2 + this.relics / p.relics) / 3, time: this.t, par: p.par };
     if (p.kind === 'escape') return { main: `${this.gi}/${p.gates}`, sub: `gates. It is ${Math.max(0, Math.round(this.hunter.pos.distanceTo(G.player.pos) / 3) * 3)} m behind you`, k: this.gi / p.gates, time: this.t, par: p.par };
     if (p.kind === 'boss') return { main: this.boss?.name || p.name, sub: '', k: this.boss?.frac ?? 0, boss: true, time: this.t, par: p.par }; return { main: 'Free roam', sub: 'no danger here', k: 0, free: true };
   }

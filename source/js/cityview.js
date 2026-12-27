@@ -23,11 +23,11 @@ export function drawCity(city) {
   const U = city.U = { uTime: { value: 0 }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uFar: { value: 1 / 560 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor) };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
-    vertexShader: `attribute vec3 aR,aPos,aSize,aInfo;varying vec3 vN,vW;varying vec3 vU;flat varying vec3 vS,vI;
-      void main(){float w=min(aSize.x,aSize.z),k=aInfo.z;float R=k<.5?clamp(w*(.07+.2*fract(aInfo.x*1.37)),1.1,4.):k<1.5?1.:k>3.5&&k<4.5?w*.12:w*.42;float B=min(min(R*.8,aSize.y*.4),k<.5?.7:.4);
+    vertexShader: `attribute vec3 aR,aPos,aSize;attribute vec4 aInfo;varying vec3 vN,vW;varying vec3 vU;flat varying vec3 vS,vI;
+      void main(){float w=min(aSize.x,aSize.z),k=aInfo.z;float R=aInfo.w>=0.?aInfo.w:k>3.5&&k<4.5?w*.42:w*.46;float B=min(min(R*.8,aSize.y*.4),k<.5?1.5:.5);
         float f=position.x;vec2 n=f<.5?vec2(0,1):f<1.5?vec2(1,0):f<2.5?vec2(0,-1):vec2(-1,0);vec2 t=vec2(n.y,-n.x);vec2 h=aSize.xz*.5;float hn=abs(dot(n,h)),ht=abs(dot(t,h));
         vec2 d=n*cos(position.z)+t*position.y*sin(position.z);float ca=cos(aR.y),sa=sin(aR.y);vec2 q=n*(hn-R)+t*position.y*(ht-R)+d*(R-B*(1.-ca));if(aR.z>.5)q*=.001;
-        float y=aR.x<.5?0.:aSize.y-B+B*sa;vN=normalize(vec3(d.x*ca,sa,d.y*ca)+(aR.z>.5?vec3(0.,9.,0.):vec3(0.)));vU=vec3(position.y*(ht-R+R*position.z),y,ht);vS=aSize;vI=aInfo;vW=aPos+vec3(h.x+q.x,y,h.y+q.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
+        float y=aR.x<.5?0.:aSize.y-B+B*sa;vN=normalize(vec3(d.x*ca,sa,d.y*ca)+(aR.z>.5?vec3(0.,9.,0.):vec3(0.)));vU=vec3(position.y*(ht-R+R*position.z),y,ht);vS=aSize;vI=aInfo.xyz;vW=aPos+vec3(h.x+q.x,y,h.y+q.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
     fragmentShader: `precision highp float;varying vec3 vN,vW,vU;flat varying vec3 vS,vI;uniform vec3 uBase,uRoof,uTrimA,uTrimB,uWinA,uWinB;uniform float uTime,uDay;${LIGHT}${HASH}${FOG}
       float band(float x,float w,float f){return clamp((w-abs(x))/f+.5,0.,1.)*min(1.,w*2./f+.15);}
       void main(){
@@ -48,31 +48,29 @@ export function drawCity(city) {
           if(k>.5&&k<1.5){float s=band(vU.y-vS.y*.5,.16,fw.y);r+=trim*3.2*s*ns*(1.-up);}
           col=r;if(up<=.01){col*=.55+.45*smoothstep(0.,12.,vW.y);gl_FragColor=vec4(fogged(col,vW),1.);return;}}
         if(up<.99){
-          float st=fract(sd*7.77),fl=3.9,bay=st<.55?3.1:st<.8?4.2:2.5;float n=max(1.,floor(vU.z*2./bay+.02));bay=vU.z*2./n;vec2 g=vec2(uv.x/bay+n*.5,uv.y/fl);vec2 ce=floor(g),f=fract(g);vec2 m=(abs(f-.5))*vec2(bay,fl);
-          float near=clamp(1.35-far*.62,0.,1.);
-          vec3 Tn=normalize(vec3(N.z,0.,-N.x));vec3 rd=-E;vec3 d=vec3(dot(rd,Tn),rd.y,max(-dot(rd,N),.02));
-          float rm=floor(ce.x/2.);float W=bay*2.,D=4.6;vec3 p=vec3((ce.x-rm*2.+f.x)*bay,f.y*fl,0.);vec3 tt=vec3(((d.x>0.?W:0.)-p.x)/(abs(d.x)<1e-3?1e-3:d.x),((d.y>0.?fl:0.)-p.y)/(abs(d.y)<1e-3?1e-3:d.y),D/d.z);float t=min(tt.x,min(tt.y,tt.z));vec3 hp=p+d*t;
-          float id=h2(vec2(rm+floor(sd*31.),ce.y)),id2=h2(vec2(ce.y,rm*1.7+sd));float fb=h2(vec2(ce.y,floor(sd*17.)));float on=smoothstep(.02,.0,id-(.10+.17*fract(sd*3.7))-.28*step(.92,fb));on*=ns;
-          vec3 wc=mix(uWinA,uWinB,smoothstep(.6,.8,id2));float br=.22+.75*id2*id2;vec3 room;
-          if(t==tt.y){room=d.y>0.?wc*(.55+2.6*smoothstep(.62,.4,abs(fract(hp.x/W*2.)-.5)+.12)*smoothstep(.55,.35,abs(fract(hp.z/2.3)-.5)*1.4)):wc*.16;}
-          else if(t==tt.z){float hx=hp.x/W;room=wc*(.30+.38*smoothstep(0.,1.,hp.y/fl))*(1.-.4*smoothstep(.15,.5,abs(hx-.5)));room*=1.-.5*smoothstep(1.5,.2,hp.y)*(.4+.6*n2(vec2(hp.x*.45+id*40.,id2*9.)));}
-          else room=wc*(.3+.22*hp.y/fl)*(1.-.45*hp.z/D);
-          float blind=smoothstep(.0,.04,f.y-(1.-.75*step(.72,h2(ce+sd))*h2(ce.yx+sd)));room=mix(room,wc*.3,blind);
-          vec3 R=reflect(-E,N);float fr=.045+.95*pow(clamp(1.-dot(N,E),0.,1.),5.);vec3 rf=env(R);float az=atan(R.z,R.x)*7.;float sk=mix(h1(floor(az)+sd),h1(floor(az)+1.+sd),smoothstep(.45,.55,fract(az)))*.34;rf=mix(rf*.28+uHorC*.05,rf,smoothstep(sk-.02,sk+.05,R.y));
-          vec3 dark=uBase*.10+uDay*uWinA*.12;vec3 gl0=dark+room*on*br*.92;vec3 avg=dark+wc*(.10+.17*fract(sd*3.7))*.26*ns;
-          vec3 glass=mix(avg,gl0,near)+rf*mix(fr,min(1.,fr*2.2+.1),uDay)*1.15;
-          float bandY=st<.55?.20:st<.8?.62:.34,bandX=st<.55?.055:st<.8?.05:.42;float fx=band(bay*.5-m.x,bandX,fw.x),fy=band(fl*.5-m.y,bandY,fw.y);float wall=clamp(max(fx,fy),0.,1.);
-          vec3 ws=lit(st<.55?conc*.55:conc*1.25,N,E,st<.55?.6:.3,st<.55?.5:0.);ws*=.6+.4*smoothstep(0.,26.,vW.y);wall=mix(mix(.12,.42,step(.55,st)),wall,clamp(near*1.6,0.,1.));
-          vec3 s=mix(glass,ws,wall);
-          float ty=vS.y-vU.y;float strip=step(.62,fract(sd*2.3))*step(20.,vS.y);s+=trim*3.4*ns*strip*band(abs(uv.x)-vU.z*.93,.1,fw.x);
+          // each floor is a ribbon of light with rounded ends; some towers carry waves, some are dark glass
+          float st=fract(sd*7.77),fl=st<.4?4.4:st<.75?6.2:3.4;float y=uv.y+(st>.75?sin(uv.x*.16+sd)*1.6:0.);float fy=(fract(y/fl)-.5)*fl,fi=floor(y/fl);float near=clamp(1.45-far*.4,0.,1.);
+          float L=(st<.75?9.:14.)*(.7+.6*h1(fi+sd*3.)),ox=h1(fi*1.7+sd)*L;float cx=floor((uv.x+ox)/L),lx=(uv.x+ox)-(cx+.5)*L;float id=h2(vec2(cx+floor(sd*31.),fi)),id2=h2(vec2(fi+3.,cx*1.7+sd));
+          float hh=(st<.4?.95:st<.75?1.5:.55),hl=L*(.22+.24*id2)-hh;float dc=length(vec2(max(abs(lx)-hl,0.),fy))-hh;float on=smoothstep(.02,.0,id-(.20+.22*fract(sd*3.7)))*ns;
+          vec3 wc=mix(uWinA,uWinB,smoothstep(.55,.85,id2));float inside=smoothstep(far*.7+.05,-far*.7-.05,dc);float body=.55+.45*smoothstep(-hh,hh,fy)+.35*exp(-abs(lx)/max(hl,.5));
+          vec3 R=reflect(-E,N);float fr=.05+.95*pow(clamp(1.-dot(N,E),0.,1.),4.);vec3 rf=env(R);float az=atan(R.z,R.x)*2.6;float sk=.16+.12*sin(az*2.1+sd)+.08*sin(az*5.3+sd*2.);rf=mix(rf*.35+uHorC*.06,rf,smoothstep(sk-.12,sk+.12,R.y));
+          vec3 dark=uBase*(.07+.05*st)+uDay*uWinA*.14;vec3 li=wc*(.30+.65*id*4.*(1.-id))*body;vec3 avg=wc*(.20+.22*fract(sd*3.7))*.17*ns;
+          vec3 s=dark+mix(avg,on*(li*inside+wc*.12*exp(-max(dc,0.)*1.3)*smoothstep(0.,.8,min(fl*.5-abs(fy),L*.5-abs(lx)))),near)+rf*mix(fr,min(1.,fr*2.+.12),uDay)*1.35;
+          float rib=smoothstep(.09+far,.02,abs(abs(fy)-fl*.5))*near;s=mix(s,lit(conc*.5,N,E,.8,.6),rib*.5);
+          float ty=vS.y-vU.y;float strip=step(.7,fract(sd*2.3))*step(20.,vS.y);float sw=band(uv.x-sin(uv.y*.07+sd+uTime*.15)*vU.z*.55,.13,fw.x);s+=trim*(3.2*sw+.35*exp(-abs(uv.x-sin(uv.y*.07+sd+uTime*.15)*vU.z*.55)*1.2))*ns*strip;
           s+=trim*(4.*band(ty-1.2,.13,fw.y)+.5*exp(-abs(ty-1.2)*.55))*ns*step(.45,fract(sd*4.1));
-          s*=.72+.28*smoothstep(0.,9.,vW.y);s+=(uGndC*1.6+vec3(1.,.6,.3)*.05*ns)*exp(-vW.y/8.)*(1.-wall*.3)*.5;col=mix(s,col,up);
+          s*=.72+.28*smoothstep(0.,9.,vW.y);s+=(uGndC*1.6+vec3(1.,.6,.3)*.05*ns)*exp(-vW.y/8.)*.5;col=mix(s,col,up);
         }
         gl_FragColor=vec4(fogged(col,vW),1.);}`,
   });
-  const put = (list, geo) => { const N = list.length, P = new Float32Array(N * 3), S = new Float32Array(N * 3), I = new Float32Array(N * 3); list.forEach((b, i) => { P.set([b.x0, b.y0, b.z0], i * 3); S.set([b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], i * 3); I.set([b.seed, b.mix, b.kind], i * 3); }); geo.list = list; geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(P, 3)); geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(S, 3)); geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(I, 3)); geo.instanceCount = N; const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; grp.add(m); (city.geos ||= []).push(geo); };
-  const all = city.boxes.filter((b) => b.kind !== 9).concat(city.deco); put(all.filter((b) => b.kind < 2), tower(4, 2)); put(all.filter((b) => b.kind >= 2 && b.kind !== 6), tower(2, 1)); put(all.filter((b) => b.kind === 6), tower(1, 0));
+  const put = (list, geo) => { const N = list.length, P = new Float32Array(N * 3), S = new Float32Array(N * 3), I = new Float32Array(N * 4); list.forEach((b, i) => { P.set([b.x0, b.y0, b.z0], i * 3); S.set([b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], i * 3); I.set([b.seed, b.mix, b.kind, b.rad ?? -1], i * 4); }); geo.list = list; geo.setAttribute('aPos', new THREE.InstancedBufferAttribute(P, 3)); geo.setAttribute('aSize', new THREE.InstancedBufferAttribute(S, 3)); geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(I, 4)); geo.instanceCount = N; const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; grp.add(m); (city.geos ||= []).push(geo); };
+  const all = city.boxes.filter((b) => b.kind !== 9).concat(city.deco); put(all.filter((b) => b.kind < 2), tower(7, 4)); put(all.filter((b) => b.kind >= 2 && b.kind !== 6), tower(3, 2)); put(all.filter((b) => b.kind === 6), tower(1, 0));
 
+  if (city.rails?.length) { // rails: thin glowing tubes with light running along them
+    const K = 14, Q = 7, P = [], N = [], T2 = [], I = [], p = V(), q = V(); for (const R of city.rails) { const base = P.length / 3; for (let i = 0; i <= K; i++) { city.railAt(R, i / K, p); for (let a = 0; a <= Q; a++) { const an = (a / Q) * Math.PI * 2, c = Math.cos(an), s = Math.sin(an); q.set(R.ax ? 0 : c, s, R.ax ? c : 0); P.push(p.x + q.x * 0.13, p.y - 0.1 + q.y * 0.13, p.z + q.z * 0.13); N.push(q.x, q.y, q.z); T2.push((R.a + (R.b - R.a) * i / K)); } } for (let i = 0; i < K; i++) for (let a = 0; a < Q; a++) { const e = base + i * (Q + 1) + a, f = e + Q + 1; I.push(e, f, e + 1, e + 1, f, f + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('al', new THREE.Float32BufferAttribute(T2, 1)); g.setIndex(I);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'attribute float al;varying float vA;varying vec3 vN,vW;void main(){vA=al;vN=normal;vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: `precision highp float;varying float vA;varying vec3 vN,vW;uniform float uTime,uDay;uniform vec3 uTrimA;${LIGHT}${FOG}void main(){float w=pow(.5+.5*sin(vA*.22-uTime*5.),6.);gl_FragColor=vec4(fogged(mix(vec3(.25,1.,.55),vec3(.8,1.,.9),w)*(.9+2.6*w)*mix(1.,.5,uDay),vW),1.);}` })); m.frustumCulled = false; grp.add(m);
+  }
   const world = 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}';
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     uniforms: U, vertexShader: world,

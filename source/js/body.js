@@ -20,7 +20,7 @@ const DIMS = {
 export const JOINT = (k) => { const d = DIMS[k]; return { sx: 0.205 * d.sh, hx: 0.098 * (0.5 + 0.5 * d.lg) }; };
 
 function shapes(d) {
-  const P = [], c = (b, a, e, r0, r1 = r0, k = 0.045) => P.push({ b, a, e, r0, r1, k }), both = (f) => { f(1, 3, 9); f(-1, 6, 12); };
+  const P = [], c = (b, a, e, r0, r1 = r0, k = 0.075) => P.push({ b, a, e, r0: r0 * 1.03, r1: r1 * 1.03, k: Math.max(k, 0.045) }), both = (f) => { f(1, 3, 9); f(-1, 6, 12); };
   const T = d.ch, W = d.wa;
   c(0, [-0.06 * W, -0.005, 0], [0.06 * W, -0.005, 0], 0.103 * W); c(15, [0, 0.0, 0.002], [0, 0.15, 0.004], 0.1 * W, 0.108 * W); c(15, [-0.035 * W, 0.08, 0], [0.035 * W, 0.08, 0], 0.092 * W);
   c(1, [-0.055 * T, 0.06, -0.002], [0.055 * T, 0.06, -0.002], 0.118 * T); c(1, [-0.1 * T, 0.19, -0.012], [0.1 * T, 0.19, -0.012], 0.105 * T);
@@ -30,9 +30,9 @@ function shapes(d) {
     c(0, [s * 0.062 * W, -0.055, -0.04], [s * 0.062 * W, -0.075, -0.035], 0.088 * d.lg, 0.084 * d.lg);
     const a = d.ar, l = d.lg; c(A, [0, -0.015, 0], [s * 0.012, -0.08, 0], 0.078 * a, 0.066 * a); c(A, [0, -0.1, 0.012], [0, -0.19, 0.012], 0.055 * a, 0.054 * a); c(A, [0, -0.12, -0.014], [0, -0.27, -0.002], 0.052 * a, 0.041 * a);
     c(A + 1, [0, 0, 0], [0, -0.085, 0.002], 0.042 * a, 0.053 * a); c(A + 1, [0, -0.085, 0.002], [0, -0.25, 0], 0.053 * a, 0.034 * a);
-    const h = d.ha; c(A + 2, [0, -0.03, 0], [s * -0.004, -0.075 * h, 0.012], 0.034 * h, 0.044 * h, 0.03); c(A + 2, [s * -0.01, -0.06 * h, 0.03 * h], [s * -0.012, -0.095 * h, 0.03 * h], 0.022 * h, 0.02 * h, 0.022); c(A + 1, [0, -0.2, 0], [0, -0.245, 0], 0.047 * a, 0.05 * a, 0.018);
+    const h = d.ha; c(A + 2, [0, -0.03, 0], [s * -0.004, -0.075 * h, 0.012], 0.034 * h, 0.044 * h, 0.03); c(A + 2, [s * -0.01, -0.06 * h, 0.03 * h], [s * -0.012, -0.095 * h, 0.03 * h], 0.022 * h, 0.02 * h, 0.022); c(A + 1, [0, -0.2, 0], [0, -0.245, 0], 0.04 * a, 0.041 * a, 0.05);
     c(L, [0, 0.0, 0], [0, -0.17, 0.014], 0.096 * l, 0.09 * l); c(L, [s * 0.008, -0.17, 0.016], [0, -0.41, 0.006], 0.088 * l, 0.06 * l); c(L + 1, [0, 0.0, 0.008], [0, -0.03, 0.008], 0.06 * l, 0.056 * l);
-    c(L + 1, [0, -0.07, -0.016], [0, -0.17, -0.02], 0.058 * l, 0.063 * l); c(L + 1, [0, -0.17, -0.016], [0, -0.42, 0], 0.062 * l, 0.039 * l); c(L + 1, [0, -0.3, 0], [0, -0.35, 0], 0.056 * l, 0.06 * l, 0.02);
+    c(L + 1, [0, -0.07, -0.016], [0, -0.17, -0.02], 0.058 * l, 0.063 * l); c(L + 1, [0, -0.17, -0.016], [0, -0.42, 0], 0.062 * l, 0.039 * l); c(L + 1, [0, -0.3, 0], [0, -0.35, 0], 0.05 * l, 0.05 * l, 0.05);
     const f = d.ft; c(L + 2, [0, -0.03, -0.035], [0, -0.046, 0.05 * f], 0.044 * f, 0.043 * f, 0.03); c(L + 2, [0, -0.048, 0.05 * f], [0, -0.054, 0.135 * f], 0.043 * f, 0.033 * f, 0.03);
     if (d.pads) { const p = d.pads; c(A, [s * 0.02, 0.035, 0], [s * 0.07 * p, -0.03, 0], 0.095 * p * (0.6 + 0.4 * a), 0.075 * p * (0.6 + 0.4 * a), 0.02); c(L + 1, [0, 0.0, 0.05 * l], [0, -0.05, 0.05 * l], 0.045 * l, 0.03 * l, 0.02); }
     if (d.horn) c(2, [s * 0.062, 0.2, 0.01], [s * 0.115 * d.horn, 0.32 + 0.03 * d.horn, -0.07], 0.034, 0.01, 0.025);
@@ -72,7 +72,7 @@ function sculpt(prims, bind, cell) {
     let x = pos[q * 3], y = pos[q * 3 + 1], z = pos[q * 3 + 2], gx, gy, gz; for (let r = 0; r < 3; r++) { const d = f(x, y, z); gx = f(x + h, y, z) - f(x - h, y, z); gy = f(x, y + h, z) - f(x, y - h, z); gz = f(x, y, z + h) - f(x, y, z - h); const l = Math.hypot(gx, gy, gz) || 1; gx /= l; gy /= l; gz /= l; if (r < 2) { x -= gx * d; y -= gy * d; z -= gz * d; } }
     pos[q * 3] = x; pos[q * 3 + 1] = y; pos[q * 3 + 2] = z; nor.set([gx, gy, gz], q * 3);
     const dist = new Array(NB).fill(9); for (const s of T) dist[s.b] = Math.min(dist[s.b], one(s, x, y, z)); let m = 0; for (let b = 1; b < NB; b++) if (dist[b] < dist[m]) m = b;
-    const w = dist.map((d, b) => [b, near[m][b] ? Math.exp(-(d - dist[m]) / 0.021) : 0]).sort((a, b) => b[1] - a[1]).slice(0, 4), t = w.reduce((s, e) => s + e[1], 0); w.forEach(([b, v], i) => { bi[q * 4 + i] = b; bw[q * 4 + i] = v / t; const g = b >= 3 && b <= 8 ? 0 : b >= 9 && b <= 14 ? 1 : b === 2 ? 2 : -1; if (g >= 0) grp[q * 4 + g] += v / t; });
+    const w = dist.map((d, b) => [b, near[m][b] ? Math.exp(-(d - dist[m]) / 0.034) : 0]).sort((a, b) => b[1] - a[1]).slice(0, 4), t = w.reduce((s, e) => s + e[1], 0); w.forEach(([b, v], i) => { bi[q * 4 + i] = b; bw[q * 4 + i] = v / t; const g = b >= 3 && b <= 8 ? 0 : b >= 9 && b <= 14 ? 1 : b === 2 ? 2 : -1; if (g >= 0) grp[q * 4 + g] += v / t; });
     const vv = V(x, y, z); grp[q * 4 + 3] = grp[q * 4] > grp[q * 4 + 1] ? along(vv, x > 0 ? 3 : 6) : along(vv, x > 0 ? 9 : 12);
   }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('bI', new THREE.BufferAttribute(bi, 4)); g.setAttribute('bW', new THREE.BufferAttribute(bw, 4)); g.setAttribute('aG', new THREE.BufferAttribute(grp, 4)); g.setIndex(idx); return g;
@@ -108,19 +108,18 @@ export class Bodies {
         float st(float d){float f=fwidth(d)+.0004;return smoothstep(-f,f,d);}
         void main(){
           vec3 N=normalize(vN),E=normalize(cameraPosition-vP),p=vR;float ax=abs(p.x);float s=vG.w;float arm=st(vG.x-.5),leg=st(vG.y-.5),hd=st(vG.z-.5),tor=(1.-arm)*(1.-leg)*(1.-hd);
-          float dk=0.,gl=0.;
-          float side=st(ax-(.055+.11*smoothstep(.12,.5,p.y)));float back=st(-p.z-.03);
-          dk+=tor*max(side*st(.47-p.y),st(.03-p.y));dk=max(dk,tor*back*st(.05-ax));
-          gl+=tor*ln(p.y-(.40+ax*.62),.006)*st(p.z)*st(.15-ax)*st(ax-.012);gl+=tor*ln(ax-.011*(1.+0.),.0045)*st(.40-p.y)*st(p.y-.2)*st(p.z);
-          dk=max(dk,arm*max(st(s-.92),st(.09-s)*0.));dk=max(dk,arm*st(s-.46)*st(.56-s));gl+=arm*(ln(s-.90,.012)+.0);
-          dk=max(dk,leg*max(st(.13-s),st(s-.44)*st(.56-s)));dk=max(dk,leg*st(s-.86));gl+=leg*ln(s-.84,.01);
-          vec3 h=vec3(p.x,p.y-uHeadY,p.z);float ey=h.y-.128-ax*.42;float eye=hd*st(.021-abs(ey+.004)-.12*max(0.,ax-.05))*st(ax-.013)*st(.078-ax)*st(h.z-.03);
-          dk=max(dk,hd*st(.105-h.y+ax*.25)*st(h.z+.02));
-          float seam=0.;seam=max(seam,tor*ln(p.y-.27,.003));seam=max(seam,leg*ln(s-.3,.004));seam=max(seam,arm*ln(s-.26,.006));
-          vec3 alb=mix(c0.rgb,c1.rgb,clamp(dk,0.,1.))*(1.-.55*seam);float gloss=mix(.62,.35,clamp(dk,0.,1.));
-          vec3 c=lit(alb,N,E,gloss,.15);float fr=pow(clamp(1.-dot(N,E),0.,1.),2.6);c+=c3.rgb*fr*(.22+.75*smoothstep(-.5,.8,N.y));
-          c=mix(c,c2.rgb*2.4,clamp(gl,0.,1.)*c0.a);c=mix(c,c2.rgb*4.2,eye);
-          c+=c2.rgb*c1.a;c=mix(c,mix(c3.rgb,vec3(1.),.6)*1.5,c2.a*.62);
+          // one flowing surface: colour melts from the core out to the hands and feet
+          float dk=arm*smoothstep(.30,1.02,s)+leg*smoothstep(.34,1.0,s)+tor*(smoothstep(.02,.16,ax-.04-.10*smoothstep(.1,.5,p.y))*.75+smoothstep(.12,-.1,p.y)*.6+smoothstep(.02,-.1,p.z)*.35)+hd*smoothstep(.02,.12,.13-(p.y-uHeadY))*.6;dk=clamp(dk,0.,1.);
+          float run=max(arm,leg);float wave=pow(.5+.5*sin(s*7.-uTime*6.+ax*3.),7.)*run*smoothstep(0.,.3,s);float vein=tor*exp(-abs(ax-.012-.05*sin(p.y*16.+uTime*2.))*60.)*st(p.z)*smoothstep(-.05,.1,p.y)*smoothstep(.52,.36,p.y);
+          vec3 h=vec3(p.x,p.y-uHeadY,p.z);float ey=h.y-.128-ax*.42;float eye=hd*smoothstep(.006,-.004,length(vec2((ax-.046)/1.75,ey))-.0175)*st(h.z-.02);
+          vec3 alb=mix(c0.rgb,c1.rgb,dk);float nv=max(dot(N,E),0.);
+          vec3 c=lit(alb,N,E,.86,.05);
+          float thin=pow(1.-nv,1.6);c+=c2.rgb*(.05+.30*thin)*mix(.6,1.,dk)*.55;           // light glowing through the edges, like gel
+          vec3 H=normalize(uSunD+E);c+=vec3(.9,.95,1.)*pow(max(dot(N,H),0.),240.)*1.8;    // wet highlight
+          float top=pow(max(dot(N,normalize(vec3(-.35,.9,.2)+E*.6)),0.),60.);c+=vec3(.55,.65,.8)*top*.5;
+          float fr=pow(clamp(1.-nv,0.,1.),2.4);c+=c3.rgb*fr*(.3+.8*smoothstep(-.5,.8,N.y));
+          c+=c2.rgb*(wave*.55+vein*1.3)*c0.a;c=mix(c,c2.rgb*4.4,eye);
+          c+=c2.rgb*c1.a;c=mix(c,mix(c3.rgb,vec3(1.),.6)*1.5,c2.a*.55);
           float fade=c3.a;float a=1.;if(fade<.995){float n=ns(p*13.)*.75+ns(p*31.)*.25;float e=fade*1.12-n;if(e<0.)discard;c+=c3.rgb*5.*exp(-e*22.);}
           a=clamp((distance(vP,cameraPosition)-1.3)/2.6,0.,1.);if(a<.02)discard;
           gl_FragColor=vec4(c,a);

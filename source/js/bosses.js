@@ -6,11 +6,11 @@ import { C } from './fx.js';
 import { PITCH } from './city.js';
 
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), m = V(), q = new THREE.Quaternion();
-TYPES.rival = { hp: 5000, dmg: 15, spd: 33, r: 0.75, h: 1.4, look: { body: 'rival', scale: 1.6, col: rgb(0x1a1a26), col2: rgb(0x5a0a1c), glow: rgb(0xff2440), out: rgb(0xff1f3f, 1.3), weapon: { kind: 'blade', len: 1.4, wide: 1.2, col: rgb(0xff3050, 0.95), dual: true } }, score: 4000 };
+TYPES.rival = { hp: 9200, dmg: 15, spd: 33, r: 0.75, h: 1.4, look: { body: 'rival', scale: 1.6, col: rgb(0x1a1a26), col2: rgb(0x5a0a1c), glow: rgb(0xff2440), out: rgb(0xff1f3f, 1.3), weapon: { kind: 'blade', len: 1.4, wide: 1.2, col: rgb(0xff3050, 0.95), dual: true } }, score: 4000 };
 
 // ---------- 1. Vanta, the rival ----------
 export class Rival extends Enemy {
-  constructor(pos, k) { super('rival', pos, { hpK: k, dmgK: 1 + (k - 1) * 0.3 }); this.boss = true; this.name = 'Vanta'; this.poise = this.poiseMax = 560 * k; this.n = 0; this.cd = 1.6; this.last = ''; }
+  constructor(pos, k) { super('rival', pos, { hpK: k * 1.05, dmgK: 1 + (k - 1) * 0.3 }); this.boss = true; this.name = 'Vanta'; this.poise = this.poiseMax = 560 * k; this.n = 0; this.cd = 1.6; this.last = ''; }
   get frac() { return this.hp / this.max; }
   damage(dmg, o = {}) {
     if (!this.alive) return; const down = this.down > 0; dmg *= down ? 1.6 : 0.6; this.hp -= dmg; this.pup.flash = 1; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit); if (this.hp <= 0) { this.die(o); return; }
@@ -44,7 +44,7 @@ export class Rival extends Enemy {
 
 // ---------- a glowing weak point on something bigger ----------
 export class Core {
-  constructor(owner, hp, rad = 1.7) { this.owner = owner; this.type = 'core'; this.pos = V(); this.prev = V(); this.vel = V(); this.rad = rad; this.hp = this.max = hp; this.alive = true; this.boss = true; this.prio = 0.6; this.threat = 0; this.flash = 0; this.floorY = 0; this.hits = 0; this.shield = 0; this.hidden = false; this.burn = 0; this.chill = 0; this.T = { score: 700 }; this.look = { out: rgb(0xffb02a, 1.6) }; }
+  constructor(owner, hp, rad = 1.7) { this.owner = owner; this.type = 'core'; this.pos = V(); this.prev = V(); this.vel = V(); this.rad = rad; this.hp = this.max = hp; this.alive = true; this.boss = true; this.prio = 0.6; this.threat = 0; this.flash = 0; this.floorY = 0; this.hits = 0; this.shield = 0; this.hidden = false; this.burn = 0; this.chill = 0; this.T = { score: 700 }; this.look = { out: rgb(0xffb02a, 1.6) }; this.gooC = [1, 0.5, 0.08, 0.5]; this.h = 0; }
   at(p, dt) { if (this.pos.lengthSq() && dt > 0) { VT.subVectors(p, this.pos).multiplyScalar(1 / dt); if (VT.length() > 90) VT.setLength(90); this.vel.lerp(VT, 0.5); } this.pos.copy(p); }
   damage(dmg, o = {}) { if (!this.alive || this.hidden) return; this.hp -= dmg; if (this.max > 100 && this.hp > 0 && (++this.hits > 5 || (o.heavy && this.hits > 2))) { this.hits = 0; this.shield = 1.9; this.hidden = true; const P = G.player; G.fx.ring(this.pos, 8, C.gold, 0.35); G.snd.play('gate', 0.6); if (P.target === this) { P.exit(); VT.subVectors(P.pos, this.pos).setY(0).normalize(); P.vel.addScaledVector(VT, 34).setY(17); } } this.flash = 1; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit); if (this.hp <= 0) { this.alive = false; G.fx.burst(this.pos, C.gold, 44, 32, { life: 0.7, size: 0.2 }); G.fx.ring(this.pos, 12, C.gold, 0.5); G.snd.play('ko', 0.7); G.snd.play('big'); G.shake = 0.7; G.slowmo(0.3, 0.35); G.score(700); G.player.gain(0.12); this.owner.lost(this); } }
   update(dt) { this.flash = damp(this.flash, 0, 12, dt); if (this.shield > 0) { this.shield -= dt; if (this.shield <= 0) this.hidden = false; } if (this.burn > 0) { this.burn -= dt; this.hp = Math.max(1, this.hp - this.burnD * dt * 2); } return this.alive; }
@@ -64,7 +64,7 @@ export class Serpent {
     this.t += dt; const P = G.player, p = this.pos, v = this.vel, D = p.distanceTo(P.pos); if (!this.alive) { this.dt += dt; this.fade = 1 - this.dt / 1.6; if (Math.random() < 0.5) { const s = pick(this.seg); G.fx.burst(s.p, C.gold, 12, 20); if (Math.random() < 0.3) G.snd.play('ko'); } return this.dt < 1.6; }
     let sp = 31; if (this.stun > 0) { this.stun -= dt; sp = 15; }
     if (this.hunt) { // rubber-banded so it is always right behind you
-      a.copy(P.pos).addScaledVector(P.vel, 0.08).sub(p); this.rest = (this.rest || 0) - dt; sp = (this.t < 1.5 ? 12 : clamp(20 + D * 0.56, 24, 70)) * (this.rest > 0 ? 0.35 : 1) * (0.9 + 0.1 * G.diff.spd); a.normalize().multiplyScalar(sp); dampV(v, a, 3.2, dt); if (D < 5 && this.rest <= 0) { if (P.hurt(this.dmg * 0.95, p, true)) { P.vel.copy(v).setY(0).normalize().multiplyScalar(48).setY(20); P.state = 'air'; } this.rest = 2.6; } this.jaw = clamp(1 - (D - 6) / 22, 0, 1);
+      a.copy(P.pos).addScaledVector(P.vel, 0.08).sub(p); this.rest = (this.rest || 0) - dt; sp = (this.t < 1.5 ? 12 : clamp(20 + D * 0.56, 24, 70)) * (this.rest > 0 ? 0.35 : 1) * (0.9 + 0.1 * G.diff.spd); a.normalize().multiplyScalar(sp); dampV(v, a, 3.2, dt); if (D < 5 && this.rest <= 0) { if (P.hurt(this.dmg * 0.68, p, true)) { P.vel.copy(v).setY(0).normalize().multiplyScalar(48).setY(20); P.state = 'air'; } this.rest = 2.6; } this.jaw = clamp(1 - (D - 6) / 22, 0, 1);
     } else {
       this.cd -= dt * (this.head.hidden ? 1 : 1.4);
       if (this.state === 'aim') { this.threat = this.wT - this.t; const u = this.t / this.wT; if (u < 0.75) this.aimD.subVectors(a.copy(P.pos).addScaledVector(P.vel, 0.3), p).normalize(); G.fx.line(p, b.copy(p).addScaledVector(this.aimD, 75), 0.3 + 1.3 * u, C.red, 0.2 + 0.4 * u); dampV(v, a.copy(this.aimD).multiplyScalar(9), 4, dt); this.jaw = u; if (u >= 1) { this.state = 'charge'; this.t = 0; G.snd.play('boss'); } }

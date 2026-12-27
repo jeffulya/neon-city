@@ -95,6 +95,13 @@ export class FX {
   line(a, b, w, c, alpha = 1, flat = 0) { const n = this.ln; if (n >= NL) return; this.ln++; const L = this.L; L.a.setXYZ(n, a.x, a.y, a.z); L.b.setXYZ(n, b.x, b.y, b.z); L.cw.setXYZW(n, c.r, c.g, c.b, w); L.al.setXY(n, alpha, flat); }
   bolt(a, b, c) { T2.copy(a); for (let i = 1; i <= 5; i++) { T3.lerpVectors(a, b, i / 5); if (i < 5) T3.add(T1.set(rand(-1, 1), rand(-1, 1), rand(-1, 1))); this.bolts.push([T2.clone(), T3.clone(), c, 0.16]); T2.copy(T3); } }
   bolts = [];
+  // Blobs of goo: thrown out by hits, they stretch as they fly, bounce once and melt away.
+  blobs = [];
+  goo(p, col, n, sp, dir, size = 0.3) { if (G.low) n = Math.ceil(n * 0.6); for (let i = 0; i < n && this.blobs.length < 110; i++) { const a = rand(6.283), y = rand(-0.4, 1), r = Math.sqrt(1 - Math.min(1, y * y)), s = sp * rand(0.3, 1), v = V(Math.cos(a) * r * s, y * s, Math.sin(a) * r * s); if (dir) v.addScaledVector(dir, sp * rand(0.3, 1.1)); this.blobs.push({ p: p.clone().addScaledVector(v, 0.012), v, t: 0, l: rand(0.45, 0.95), s: size * rand(0.45, 1.25), c: col }); } }
+  drawGoo(B, dt) {
+    for (let i = this.blobs.length - 1; i >= 0; i--) { const b = this.blobs[i]; b.t += dt; if (b.t > b.l) { this.blobs.splice(i, 1); continue; } b.v.y -= 42 * dt; b.v.multiplyScalar(Math.exp(-0.9 * dt)); b.p.addScaledVector(b.v, dt); if (dt > 0 && !b.hit && b.v.y < 0) { const f = G.city.floor(b.p.x, b.p.z, b.p.y + 1); if (b.p.y < f + 0.1) { b.p.y = f + 0.1; b.v.y *= -0.3; b.v.x *= 0.4; b.v.z *= 0.4; b.hit = true; } }
+      const s = b.v.length(), u = b.t / b.l, k = b.s * (1 - u * u) * Math.min(1, b.t * 22 + 0.3), st = b.hit ? 0.5 : 1 + Math.min(1.6, s * 0.035); T1.copy(b.v); if (b.hit || s < 0.5) T1.copy(UP); T1.normalize(); Q1.setFromUnitVectors(UP, T1); M1.compose(b.p, Q1, T2.set(k / Math.sqrt(st), k * st, k / Math.sqrt(st))); B.push('octa', M1, b.c, b.c, 0, 1); }
+  }
   // kind 0 glow, 1 brackets, 2 ring, 3 diamond. min keeps marks readable far away.
   glow(p, s, c, alpha = 1, kind = 0, top = false, min = 0) { const q = top ? this.G1 : this.G0; if (q.n >= NG) return; const i = q.n++; q.A.p.setXYZ(i, p.x, p.y, p.z); q.A.cs.setXYZW(i, c.r, c.g, c.b, s); q.A.ak.setXYZ(i, alpha, kind, min); }
   begin() { this.ln = 0; this.G0.n = this.G1.n = 0; }
@@ -127,7 +134,7 @@ export class FX {
     this.lg.instanceCount = this.ln; this.lm.visible = this.ln > 0; for (const k in this.L) this.L[k].needsUpdate = true;
     for (const q of [this.G0, this.G1]) { q.g.instanceCount = q.n; q.m.visible = q.n > 0; for (const k in q.A) q.A[k].needsUpdate = true; }
   }
-  reset() { this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
+  reset() { this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
 }
-const T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), UP = V(0, 1, 0);
+const Q1 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), UP = V(0, 1, 0);
 export const C = Object.fromEntries(Object.entries({ white: 0xffffff, hero: 0x5ff2ff, pink: 0xff2f7e, red: 0xff3a2a, orange: 0xff8a1f, gold: 0xffd23f, fire: 0xff6a1a, volt: 0x8fb4ff, frost: 0x9ff0ff, green: 0x5dff9b, violet: 0xb46bff }).map(([k, h]) => [k, new THREE.Color(h)]));

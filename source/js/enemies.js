@@ -7,10 +7,10 @@ import { PITCH } from './city.js';
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), m = V();
 const RED = 0xff3b2a;
 export const TYPES = {
-  runner:  { hp: 46, dmg: 11, spd: 25, r: 0.7, h: 1.25, look: { body: 'grunt', scale: 1.32, col: rgb(0xc22a1e), col2: rgb(0x1c0a10), glow: rgb(0xff9a2f), out: rgb(RED, 0.9) }, score: 100 },
-  blade:   { hp: 66, dmg: 14, spd: 30, r: 0.7, h: 1.3, look: { body: 'blade', scale: 1.4, col: rgb(0xd0187c), col2: rgb(0x1c0820), glow: rgb(0xff8fe0), out: rgb(0xff2fa0, 1), weapon: { kind: 'blade', len: 1.0, wide: 1, col: rgb(0xff5fc0, 0.8) } }, score: 180 },
+  runner:  { grit: 5, hp: 50, dmg: 11, spd: 25, r: 0.7, h: 1.25, look: { body: 'grunt', scale: 1.32, col: rgb(0xc22a1e), col2: rgb(0x1c0a10), glow: rgb(0xff9a2f), out: rgb(RED, 0.9) }, score: 100 },
+  blade:   { grit: 4, hp: 74, dmg: 14, spd: 30, r: 0.7, h: 1.3, look: { body: 'blade', scale: 1.4, col: rgb(0xd0187c), col2: rgb(0x1c0820), glow: rgb(0xff8fe0), out: rgb(0xff2fa0, 1), weapon: { kind: 'blade', len: 1.0, wide: 1, col: rgb(0xff5fc0, 0.8) } }, score: 180 },
   drone:   { hp: 30, dmg: 9, spd: 27, r: 0.9, h: 0.9, fly: true, look: { col: rgb(0xe06a12), col2: rgb(0x2a1608), glow: rgb(0xffc04a, 1), out: rgb(0xff8a1f, 1) }, score: 130 },
-  brute:   { hp: 210, dmg: 22, spd: 19, r: 1.3, h: 2.1, rad: 1.5, armor: true, look: { body: 'brute', scale: 2.1, col: rgb(0x6a22b8), col2: rgb(0x140a24), glow: rgb(0xd68aff), out: rgb(0xa040ff, 1.1) }, score: 320 },
+  brute:   { grit: 6, hp: 240, dmg: 22, spd: 19, r: 1.3, h: 2.1, rad: 1.5, armor: true, look: { body: 'brute', scale: 2.1, col: rgb(0x6a22b8), col2: rgb(0x140a24), glow: rgb(0xd68aff), out: rgb(0xa040ff, 1.1) }, score: 320 },
   courier: { hp: 125, dmg: 0, spd: 35, r: 0.7, h: 1.3, look: { body: 'courier', scale: 1.36, col: rgb(0xffae12), col2: rgb(0x2c1a06), glow: rgb(0xfff2c0), out: rgb(0xffd23f, 1.3), boardOn: true }, score: 600 },
   dummy:   { hp: 60, dmg: 0, spd: 9, r: 0.7, h: 1.25, look: { body: 'grunt', scale: 1.32, col: rgb(0xb86a2a), col2: rgb(0x24140a), glow: rgb(0xffd08a), out: rgb(0xff9a3a, 0.8) }, score: 0 },
 };
@@ -21,17 +21,19 @@ export class Enemy {
     const T = this.T = TYPES[type]; this.type = type; this.id = uid++; this.pos = pos.clone(); this.vel = V(); this.r = T.r; this.h = T.h; this.rad = T.rad || 0.8; this.alive = true; this.elite = o.elite; const k = (o.hpK || 1) * G.diff.hp * (o.elite ? 3.2 : 1);
     this.hp = this.max = T.hp * k; this.dmg = T.dmg * (o.dmgK || 1) * (o.elite ? 1.2 : 1); this.spd = T.spd * G.diff.spd * (o.elite ? 1.12 : 1) * rand(0.94, 1.06); this.fly = T.fly; this.hit = {}; this.state = 'spawn'; this.t = 0; this.threat = 0; this.cd = rand(0.5, 1.8); if (type === 'courier') this.prio = 0.5; this.leapCd = rand(0.3, 1.2); this.orb = rand(6.28); this.orbS = pick([-1, 1]) * rand(0.5, 1.1); this.armor = T.armor ? 1 : 0; this.burn = this.chill = 0; this.stun = 0; this.floorY = 0; this.face = V(0, 0, 1); this.want = V(); this.showHp = 0; this.fade = 0;
     const look = { ...T.look }; if (o.elite) { look.scale = (look.scale || 1.3) * 1.22; look.out = rgb(0xffd23f, 1.7); look.glow = rgb(0xffe08a); this.r *= 1.15; this.h *= 1.2; this.rad *= 1.2; this.armor = 1; this.prio = 0.9; }
-    this.look = look; if (!T.fly) { this.pup = new Puppet(look); this.pup.fade = 0; } else { this.sc = o.elite ? 1.7 : 1.15; this.flash = 0; } this.spinA = 0;
+    this.look = look; const gc = look.out; this.gooC = [gc[0] * 0.75, gc[1] * 0.75, gc[2] * 0.75, 0.25]; if (!T.fly) { this.pup = new Puppet(look); this.pup.fade = 0; } else { this.sc = o.elite ? 1.7 : 1.15; this.flash = 0; } this.spinA = 0;
   }
   // ---------- being hit ----------
   damage(dmg, o = {}) {
-    if (!this.alive) return; if (this.state === 'spawn') this.state = 'move'; let armored = this.armor > 0; if (armored) { dmg *= o.heavy ? 1 : 0.55; this.armor -= o.heavy ? 0.5 : 0.08; if (this.armor <= 0) { armored = false; this.armorT = 5; G.ui.pop('Armor broken', 'violet'); G.fx.burst(this.pos, C.violet, 26, 22); G.snd.play('big', 1.3); } }
-    this.hp -= dmg; this.showHp = 3; if (this.pup) this.pup.flash = 0.85; else this.flash = 0.85; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit);
+    if (!this.alive) return; if (this.guard > 0) { dmg *= 0.15; this.hp -= dmg; G.ui.num(this.pos, dmg); return; } if (this.state === 'spawn') this.state = 'move'; if (o.special) this.grit = 0; else if (o.auto !== undefined) this.grit = (this.grit || 0) + (o.auto ? 1.7 : 1); let armored = this.armor > 0; if (armored) { dmg *= o.heavy ? 1 : 0.55; this.armor -= o.heavy ? 0.5 : 0.08; if (this.armor <= 0) { armored = false; this.armorT = 5; G.ui.pop('Armor broken', 'violet'); G.fx.burst(this.pos, C.violet, 26, 22); G.snd.play('big', 1.3); } }
+    this.hp -= dmg; this.showHp = 3; if (this.pup) this.pup.flash = o.heavy || o.special ? 0.75 : 0.5; else this.flash = 0.7; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit);
     if (!armored || o.heavy) { const w = this.type === 'brute' ? 0.55 : 1; this.vel.copy(o.dir || UP).multiplyScalar((o.knock || 0) * w); this.vel.y = (o.up || 0) * w + Math.max(0, (o.dir?.y || 0) * 4); this.state = 'hurt'; this.t = 0; this.stun = o.heavy ? 0.75 : 0.5; this.threat = 0; this.tum = o.heavy ? 1 : 0; this.jug = 0.3; if (this.warnR) { this.warnR.t = 1; this.warnR.m.visible = false; this.warnR = null; } }
-    if (this.hp <= 0) this.die(o);
+    if (this.hp <= 0) { this.die(o); return; } if ((this.grit || 0) > (this.T.grit || 5) * (this.elite ? 0.8 : 1) && !this.fly && this.type !== 'courier' && this.type !== 'dummy') this.breakFree();
   }
+  // Tired of being hit the same way: bursts out, shrugs off damage for a moment, then swings back.
+  breakFree() { this.grit = 0; this.guard = 0.75; this.vel.set(0, 3, 0); this.state = 'break'; this.t = 0; this.stun = 0; this.pup?.poke(UP, 0.9); if (this.pup) this.pup.flash = 1; const c2 = new C.red.constructor().setRGB(...this.look.out.slice(0, 3)); G.fx.ring(this.pos, 9, c2, 0.45); G.fx.ring(this.pos, 5, C.white, 0.25); G.fx.goo(this.pos, this.gooC, 14, 20, null, 0.3); G.snd.play('big', 1.4); G.player.thrown(this); }
   die(o = {}) {
-    this.alive = false; this.threat = 0; this.t = 0; const col = new C.red.constructor().setRGB(...this.look.out.slice(0, 3)); this.vel.copy(o.dir || UP).multiplyScalar(26).add(a.set(0, 9, 0)); G.fx.burst(this.pos, col, this.type === 'brute' || this.elite ? 40 : 22, 24, { life: 0.6, size: 0.17, grav: 20 }); G.fx.burst(this.pos, C.white, 6, 30, { life: 0.25 }); G.fx.ring(this.pos, this.elite ? 9 : 5, col, 0.35); G.snd.play('ko', rand(0.9, 1.2)); G.stats.kills++; G.score(this.T.score * (this.elite ? 4 : 1)); const S = G.player.st; const heal = S.leech + (G.diff.heal || 0); if (heal && !G.player.dead) G.run.hp = Math.min(S.maxHp, G.run.hp + heal); G.player.gain(0.03); G.stage?.onKill(this); if (this.elite) G.slowmo(0.3, 0.5);
+    this.alive = false; this.threat = 0; this.t = 0; const col = new C.red.constructor().setRGB(...this.look.out.slice(0, 3)); this.vel.copy(o.dir || UP).multiplyScalar(26).add(a.set(0, 9, 0)); G.fx.burst(this.pos, col, this.type === 'brute' || this.elite ? 40 : 22, 24, { life: 0.6, size: 0.17, grav: 20 }); G.fx.burst(this.pos, C.white, 6, 30, { life: 0.25 }); G.fx.ring(this.pos, this.elite ? 9 : 5, col, 0.35); G.fx.goo(this.pos, this.gooC, this.type === 'brute' || this.elite ? 30 : 16, 22, o.dir, this.type === 'brute' ? 0.6 : 0.42); G.snd.play('ko', rand(0.9, 1.2)); G.stats.kills++; G.score(this.T.score * (this.elite ? 4 : 1)); const S = G.player.st; const heal = S.leech + (G.diff.heal || 0); if (heal && !G.player.dead) G.run.hp = Math.min(S.maxHp, G.run.hp + heal); G.player.gain(0.03); G.stage?.onKill(this); if (this.elite) G.slowmo(0.3, 0.5);
   }
 
   update(dt) {
@@ -40,14 +42,14 @@ export class Enemy {
     if (this.burn > 0) { this.burn -= dt; this.bt = (this.bt || 0) - dt; if (Math.random() < dt * 26) G.fx.spark(a.copy(this.pos).add(b.set(rand(-0.5, 0.5), rand(-1, 1), rand(-0.5, 0.5))), b.set(0, 7, 0), C.fire, 0.4, 0.2, 2); if (this.bt <= 0) { this.bt = 0.4; this.hp -= this.burnD; this.showHp = 2; G.ui.num(this.pos, this.burnD, false, 'fire'); if (this.hp <= 0) { this.die({}); return true; } } }
     if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0 && this.T.armor) this.armor = 1; }
     const k = this.chill > 0 ? 0.45 : 1; if (this.chill > 0) { this.chill -= dt; if (Math.random() < dt * 14) G.fx.spark(a.copy(this.pos).add(b.set(rand(-0.6, 0.6), rand(-1, 1), rand(-0.6, 0.6))), b.set(0, 1, 0), C.frost, 0.5, 0.14, 1); }
-    const dd = dt * k; this.floorY = G.city.floor(this.pos.x, this.pos.z, this.pos.y);
+    if (this.guard > 0) this.guard -= dt; const dd = dt * k; this.floorY = G.city.floor(this.pos.x, this.pos.z, this.pos.y);
     if (this.state === 'hurt') this.hurtState(dd); else if (this.type === 'drone') this.drone(dd); else if (this.type === 'courier') this.courier(dd); else this.fighter(dd);
     // too far away: rejoin the fight ahead of you
     if (this.pos.distanceTo(G.player.pos) > (this.type === 'courier' ? 1e9 : 125) && this.state !== 'hurt') G.stage?.place(this);
     this.pose(dt); return true;
   }
   hurtState(dt) {
-    this.jug -= dt; this.stun -= dt; this.vel.y -= (this.jug > 0 ? 6 : this.fly ? 4 : 34) * dt; const s = this.vel.length(), k = Math.exp(-(this.fly ? 2.4 : 1.1) * dt); this.vel.x *= k; this.vel.z *= k; if (this.fly) this.vel.y *= k; G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.spinA += dt * 12 * (this.tum || 0);
+    this.jug -= dt; this.stun -= dt; this.vel.y -= (this.jug > 0 ? 6 : this.fly ? 4 : 34) * dt; const s = this.vel.length(), k = Math.exp(-(this.fly ? 2.4 : 1.1) * dt); this.vel.x *= k; this.vel.z *= k; if (this.fly) this.vel.y *= k; G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.spinA += dt * 12 * (this.tum || 0); if (this.spiked && (this.hit.ground || this.pos.y - this.h < 0.2)) { this.spiked = false; a.copy(this.pos).y -= this.h - 0.1; G.fx.ring(a, 9, C.white, 0.35); G.fx.goo(a, this.gooC, 16, 20, null, 0.36); G.shake = Math.max(G.shake, 0.6); G.snd.play('big', 0.6); this.pup?.poke(UP, -0.9); this.vel.y = 17; G.player.blast(a, 7, G.player.st.dmg * 0.9, C.gold, this); this.damage(G.player.st.dmg * 0.8, { special: true, up: 15, heavy: true }); if (!this.alive) return; }
     if (this.hit.wall && this.hit.impact > 19 && !this.splat) { this.splat = 0.8; G.fx.ring(a.copy(this.pos).add(b.set(-this.hit.nx, 0, -this.hit.nz).multiplyScalar(this.r)), 5, C.white, 0.35, b.set(this.hit.nx, 0, this.hit.nz)); G.shake = Math.max(G.shake, 0.4); G.snd.play('big', 1.2); this.damage(G.player.st.dmg * 1.4, { dir: b.set(this.hit.nx, 0, this.hit.nz), knock: 5, up: 7 }); G.ui.pop('Wall slam', 'hero'); if (!this.alive) return; } if (this.splat) this.splat = Math.max(0, this.splat - dt);
     if (this.stun <= 0 && (this.hit.ground || this.fly || s < 4 || this.stun < -1.2)) { this.state = 'move'; this.t = 0; this.cd = Math.max(this.cd, rand(0.5, 1.1)); this.spinA = 0; this.tum = 0; }
   }
@@ -60,6 +62,7 @@ export class Enemy {
     if (this.type === 'dummy') { v.x = Math.cos(this.orb) * this.spd; v.z = Math.sin(this.orb) * this.spd; v.y -= 36 * dt; G.city.move(p, v, this.r, this.h, dt, this.hit); return; }
     switch (this.state) {
       case 'spawn': v.set(0, this.t < 0.35 ? v.y - 30 * dt : v.y - 36 * dt, 0); G.city.move(p, v, this.r, this.h, dt, this.hit); if (this.t > 0.45) this.state = 'move'; return;
+      case 'break': v.x *= Math.exp(-6 * dt); v.z *= Math.exp(-6 * dt); v.y -= 36 * dt; this.walk(dt); if (this.t > 0.22) this.wind(0.42 * G.diff.tele); return;
       case 'windup': {
         const T = this.wT; this.threat = T - this.t; a.set(P.pos.x + P.vel.x * 0.3 - p.x, 0, P.pos.z + P.vel.z * 0.3 - p.z).normalize(); this.face.copy(a);
         if (brute) { v.x *= Math.exp(-5 * dt); v.z *= Math.exp(-5 * dt); } else { const s = Math.min(this.spd * 1.15, hlen(P.vel) + 4); v.x = damp(v.x, a.x * (H > 9 ? s : 4), 7, dt); v.z = damp(v.z, a.z * (H > 9 ? s : 4), 7, dt); }
@@ -118,6 +121,7 @@ export class Enemy {
     const p = this.pup; if (!p) return; const v = this.vel, hs = hlen(v); let k = 14; c.copy(UP); d.copy(this.face).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, 1); p.spin = p.flip = p.tw = 0;
     if (!this.alive) { p.set(POSES.hurt, 14); p.flip = -this.spinA; } else switch (this.state) {
       case 'hurt': p.set(POSES.hurt, 30); d.set(-v.x, 0, -v.z); if (d.lengthSq() < 1) d.copy(this.face); if (this.tum) p.flip = -this.spinA; break;
+      case 'break': p.set(POSES.star, 30); break;
       case 'windup': p.set(POSES.windup, 16); k = 20; break;
       case 'lunge': if (this.type === 'brute') p.set(v.y > 0 ? POSES.rise : POSES.windup, 14); else if (this.struck) p.attack(MOVES.blade[0], 0.6); else p.set(POSES.lunge, 34); d.set(v.x, 0, v.z); break;
       default: if (this.type === 'courier') { p.set(POSES.board, 10); c.addScaledVector(b.set(-this.face.z, 0, this.face.x), 0).normalize(); }
@@ -153,7 +157,7 @@ export function updateOrbs(dt) {
     const o = G.orbs[i]; if (!o) continue; o.t -= dt; if (o.home && !o.mine) { a.subVectors(P.pos, o.pos).normalize().multiplyScalar(o.vel.length()); dampV(o.vel, a, o.home, dt); } b.copy(o.pos); o.pos.addScaledVector(o.vel, dt); let dead = o.t <= 0;
     if (G.city.hit(o.pos.x - 0.2, o.pos.y - 0.2, o.pos.z - 0.2, o.pos.x + 0.2, o.pos.y + 0.2, o.pos.z + 0.2) || o.pos.y < 0) dead = true;
     if (o.mine) { for (const e of G.enemies) if (e.alive && !e.hidden && !o.hit?.has(e) && e.pos.distanceTo(o.pos) < e.rad + (o.blade ? 2.2 : 1.2)) { e.damage(o.dmg, { dir: a.copy(o.vel).normalize(), knock: 12, up: 4 }); G.fx.burst(o.pos, o.col, 10, 16); if (o.blade) o.hit.add(e); else dead = true; } }
-    else { const D = o.pos.distanceTo(P.pos); if (D < 3.6 && ['strike', 'swipe', 'slam', 'zip'].includes(P.state)) { o.mine = true; o.hit = new Set(); o.t = 1.4; o.dmg = P.st.dmg * 2.2; const e = o.from?.alive ? o.from : null; o.vel.copy(e ? a.subVectors(e.pos, o.pos).normalize() : P.atk).multiplyScalar(95); o.col = C.hero; G.ui.pop('Returned!', 'hero'); G.snd.play('perfect'); G.fx.ring(o.pos, 3, C.hero, 0.3); P.addStyle(0.2, 'ret'); } else if (D < o.r + 1.15) { P.hurt(o.dmg, b); dead = P.inv > 0.7 || dead; if (P.wasPerf) dead = true; } }
+    else { const D = o.pos.distanceTo(P.pos); if (P.state === 'dodging' && D < 11) { a.subVectors(o.pos, P.pos).normalize(); o.vel.addScaledVector(a, 160 * dt); o.home = 0; } else if (D < 3.6 && ['strike', 'swipe', 'slam', 'blitz'].includes(P.state)) { o.mine = true; o.hit = new Set(); o.t = 1.4; o.dmg = P.st.dmg * 2.2; const e = o.from?.alive ? o.from : null; o.vel.copy(e ? a.subVectors(e.pos, o.pos).normalize() : P.atk).multiplyScalar(95); o.col = C.hero; G.ui.pop('Returned!', 'hero'); G.snd.play('perfect'); G.fx.ring(o.pos, 3, C.hero, 0.3); P.addStyle(0.2, 'ret'); } else if (D < o.r + 1.15) { P.hurt(o.dmg, b); dead = true; } }
     if (G.orbs[i] !== o) continue; // the stage ended on this hit and cleared the air
     if (o.blade) { a.crossVectors(o.vel, UP).normalize(); c.copy(o.pos).addScaledVector(a, 2.1); d.copy(o.pos).addScaledVector(a, -2.1); m.copy(o.pos).addScaledVector(o.vel, 0.014); G.fx.line(c, m, 0.24, o.col, 1); G.fx.line(m, d, 0.24, o.col, 1); }
     else { G.fx.glow(o.pos, o.r * 4.2, o.col, 0.9); G.fx.glow(o.pos, o.r * 1.8, C.white, 1); if (Math.random() < 0.6) G.fx.spark(o.pos, a.copy(o.vel).multiplyScalar(0.1), o.col, 0.35, 0.2, 2); }

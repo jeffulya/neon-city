@@ -37,8 +37,8 @@ export const KIND_COLOR = { fight: '#ff5a6e', move: '#5ff2ff', body: '#5dff9b', 
 export const KIND_NAME = { fight: 'Attack', move: 'Movement', body: 'Survival', element: 'Element', weapon: 'Weapon' };
 
 export const DIFF = {
-  flow:   { name: 'Flow', text: 'Forgiving. Hold attack to keep a combo going, heal with every knockout, and get one second chance per run.', hurt: 0.45, tele: 1.35, hp: 0.8, heal: 1, lines: 2, auto: true, sky: true, score: 1, spd: 0.94 },
-  hero:   { name: 'Hero', text: 'The intended challenge. Dodge at the last moment to slow time.', hurt: 1, tele: 1, hp: 1, lines: 0, auto: true, sky: true, score: 1.5, spd: 1 },
+  flow:   { name: 'Flow', text: 'Forgiving. Heal with every knockout, and get one second chance per run. Holding attack works, but enemies break free of it.', hurt: 0.6, tele: 1.2, hp: 1, heal: 1, lines: 2, auto: true, sky: true, score: 1, spd: 1 },
+  hero:   { name: 'Hero', text: 'The intended challenge. Tap out your combos, and dodge at the last moment to nearly stop time.', hurt: 1.05, tele: 1, hp: 1.15, lines: 0, auto: false, sky: true, score: 1.5, spd: 1 },
   legend: { name: 'Legend', text: 'Full control. Time every hit yourself, and cables only grab real buildings.', hurt: 1.45, tele: 0.8, hp: 1.15, lines: 0, auto: false, sky: false, score: 2.5, spd: 1.08 },
 };
 
@@ -48,7 +48,7 @@ export function stats(run) {
     w, armed, maxHp: 100 + 25 * L('vital'), hurt: D.hurt * 0.87 ** L('guard'),
     run: 25 * (1 + 0.08 * L('swift')), swing: 48 * (1 + 0.08 * L('swift')), lines: 4 + D.lines + 2 * L('lines'), dashes: 2 + L('dash'), dashCd: 0.95 * 0.82 ** L('dash'), hops: 2 + L('hop'),
     dmg: 11 * w.dmg * 1.2 ** L('power') * (armed ? 1.25 ** L('harder') : 1), spd: w.spd * 1.13 ** L('speed'), combo: 4 + L('combo'),
-    range: 27 * (1 + 0.25 * L('reach')), reach: 2.7 + w.reach + len * 0.6, cleave: Math.max(w.cleave ? w.cleave + len * 0.8 : 0, L('cleave') ? 3 + 1.3 * L('cleave') : 0) + (w.cleave && L('cleave') ? L('cleave') : 0),
+    range: 13.5 * (1 + 0.25 * L('reach')), reach: 2.7 + w.reach + len * 0.6, cleave: Math.max(w.cleave ? w.cleave + len * 0.8 : 0, L('cleave') ? 3 + 1.3 * L('cleave') : 0) + (w.cleave && L('cleave') ? L('cleave') : 0),
     wave: L('wave'), burst: L('burst'), crit: 0.05 + w.crit + 0.1 * L('crit'), slam: L('slam'), sling: L('sling'), leech: L('leech') * 2, counter: L('counter'),
     drive: 1 + 0.3 * L('drive'), driveT: 6 + 1.5 * L('drive'), fire: L('fire'), volt: L('volt'), frost: L('frost'), knock: w.knock, len,
   };
@@ -64,8 +64,11 @@ export function offer(run, n, weaponChance = 0.25) {
     let r = Math.random() * pool.reduce((s, p) => s + p[2], 0), i = 0; while (i < pool.length - 1 && (r -= pool[i][2]) > 0) i++;
     const [k, u] = pool.splice(i, 1)[0]; if (out.filter((o) => o.kind === u.kind).length >= 2) continue; out.push({ id: k, ...u, lv: (run.levels[k] || 0) + 1 });
   }
+  // Everything maxed out (a long endless run): there is always something to take.
+  if (out.length < n) out.push({ id: 'mend', name: 'Full repair', kind: 'body', max: 1, text: 'Restore all of your health.' }); if (out.length < n) out.push({ id: 'bank', name: 'High roller', kind: 'fight', max: 1, text: 'Add 5,000 points to your score.' });
   return out.sort(() => Math.random() - 0.5);
 }
 export function take(run, c) {
+  if (c.id === 'mend') { run.hp = 999; return; } if (c.id === 'bank') { run.score += 5000; return; }
   if (c.weapon) { run.weapons.push(c.id); run.weapon = c.id; } else { run.levels[c.id] = (run.levels[c.id] || 0) + 1; if (c.id === 'vital') run.hp += 25; }
 }

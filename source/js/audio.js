@@ -25,9 +25,12 @@ export class Sound {
   play(k, p = 1) {
     if (!this.c || this.c.state !== 'running') return; const now = this.c.currentTime; if (now - (this.last[k] || -1) < (k === 'hit' ? 0.035 : 0.05)) return; this.last[k] = now; const r = rand(0.93, 1.07);
     switch (k) {
-      case 'hit': this.hiss(1900 * r * p, 380, 0.09, 0.55, 0.8); this.tone('square', 210 * r * p, 62, 0.1, 0.32); this.tone('sine', 130 * r, 44, 0.13, 0.55); break;
+      case 'hit': this.hiss(1500 * r * p, 260, 0.1, 0.5, 0.7); this.tone('triangle', 260 * r * p, 58, 0.12, 0.42); this.tone('sine', 118 * r, 34, 0.24, 0.95); this.tone('sine', 520 * r * p, 1100 * p, 0.05, 0.08, 0.05); break;
+      case 'snap': this.hiss(7800, 2600, 0.035, 0.5, 1.2, 'highpass'); this.tone('square', 2400 * r, 300, 0.03, 0.16); break;
+      case 'power': [392, 587, 784, 1175].forEach((f, i) => { this.tone('sawtooth', f, f * 1.02, 0.35, 0.09, i * 0.05); this.tone('triangle', f, f, 0.45, 0.16, i * 0.05); }); this.tone('sine', 90, 45, 0.5, 0.6); break;
+      case 'shard': this.tone('triangle', 780 * p, 1170 * p, 0.12, 0.17); this.tone('sine', 1560 * p, 1560 * p, 0.16, 0.07, 0.04); break;
       case 'cut': this.hiss(5200 * r * p, 1500, 0.11, 0.42, 2.2); this.tone('sawtooth', 640 * r * p, 130, 0.07, 0.17); this.tone('sine', 150 * r, 48, 0.12, 0.45); break;
-      case 'big': this.hiss(1300, 140, 0.3, 0.7, 0.6, 'lowpass'); this.tone('sine', 170 * r, 34, 0.36, 0.95); this.tone('square', 95 * r, 38, 0.2, 0.3); this.hiss(4500, 900, 0.14, 0.3); break;
+      case 'big': this.hiss(1100, 90, 0.42, 0.75, 0.6, 'lowpass'); this.tone('sine', 150 * r, 28, 0.55, 1.1); this.tone('square', 95 * r, 38, 0.2, 0.3); this.hiss(4500, 900, 0.14, 0.3); break;
       case 'whoosh': this.hiss(700 * r, 2300 * r, 0.12, 0.2, 1.4); break;
       case 'zip': this.hiss(900, 4200, 0.16, 0.26, 1.6); this.tone('sawtooth', 180, 620, 0.13, 0.06); break;
       case 'dash': this.hiss(3800, 520, 0.22, 0.36, 1.1); this.tone('sine', 520, 150, 0.16, 0.14); break;

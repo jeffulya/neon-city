@@ -1,6 +1,6 @@
 # Neon City
 
-A fast swinging beat-em-up for phone and computer. Swing between towers, run up walls, launch at enemies and pick upgrades between stages.
+A fast swinging beat-em-up for phone and computer. Swing between towers, ride rails, run up walls, dodge in slow motion, chain combos and pick upgrades between stages. There is a full run of fourteen stages, plus Explore, Endless and Practice modes.
 
 **Play:** https://jeffulya.github.io/neon-city/
 
