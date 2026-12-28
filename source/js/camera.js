@@ -12,7 +12,8 @@ export class Cam {
     if (this.turnT > 0) { this.turnT -= dt; this.yaw = dampAng(this.yaw, this.turnTo, 14, dt); this.pitch = damp(this.pitch, 0.2, 10, dt); }
     this.man -= dt;
     const fol = G.opt.follow ?? 1; if (this.man <= 0 && fol) {
-      if (pl.state === 'slam') this.pitch = damp(this.pitch, 0.8, 7, dt);
+      if (G.lock && pl.state !== 'slam') { a.subVectors(G.lock.pos, pl.pos); const h = hlen(a), y = Math.atan2(a.x, a.z), q = angDiff(this.yaw, y); if (h > 3) this.yaw = dampAng(this.yaw, y + clamp(q, -1, 1) * -0.12, (Math.abs(q) > 1.2 ? 3.4 : 2.4) * fol, dt); this.pitch = damp(this.pitch, clamp(0.16 - Math.atan2(a.y, Math.max(h, 5)) * 0.62, -0.75, 0.8), 3, dt); }
+      else if (pl.state === 'slam') this.pitch = damp(this.pitch, 0.8, 7, dt);
       else if (pl.state === 'wall') { // look along the wall, or up it
         const up = v.y / (sp || 1); let y = Math.atan2(v.x, v.z); if (up > 0.6 || hs < 6) { y = Math.atan2(-pl.wn.x, -pl.wn.z); y += angDiff(y, this.yaw) < 0 ? -0.55 : 0.55; } this.yaw = dampAng(this.yaw, y, up > 0.6 ? 2.2 : 2.6, dt); this.pitch = damp(this.pitch, up > 0.6 ? -0.5 : 0.12, 3, dt);
       } else if (fight && pl.target) { a.subVectors(pl.target.pos, pl.pos); const y = Math.atan2(a.x, a.z), q = angDiff(y, this.yaw), z = pl.state === 'zip'; if (hlen(a) > 1 && (Math.abs(q) > 0.95 || (!z && Math.abs(q) < 0.6))) this.yaw = dampAng(this.yaw, y + (q < 0 ? -0.75 : 0.75), Math.abs(q) > 0.95 ? 2.2 : 1.7, dt); this.pitch = damp(this.pitch, 0.27, 2.5, dt); }
@@ -22,8 +23,8 @@ export class Cam {
     // On ring courses the view starts turning before you reach the corner.
     const S = G.stage; if (this.man <= 0 && S?.p.kind === 'escape' && !S.done && S.gates[S.gi]) { const g = S.gates[S.gi], n = S.gates[S.gi + 1] || g, D = Math.hypot(g.x - pl.pos.x, g.z - pl.pos.z), u = clamp(1 - (D - 10) / 34, 0, 1) * 0.75; a.set((g.x - pl.pos.x) / (D || 1), 0, (g.z - pl.pos.z) / (D || 1)); if (n !== g) { const l = Math.hypot(n.x - g.x, n.z - g.z); a.multiplyScalar(1 - u); a.x += ((n.x - g.x) / l) * u; a.z += ((n.z - g.z) / l) * u; } this.yaw = dampAng(this.yaw, Math.atan2(a.x, a.z), 2.6, dt); }
     a.copy(pl.pos); a.y += 1.5; if (fight && pl.target) { b.copy(pl.target.pos).sub(pl.pos); const l = b.length(); if (l < 40) a.addScaledVector(b, Math.min(0.3, 2.6 / l)); }
-    dampV(this.foc, a, fight ? 13 : 15, dt); b.subVectors(a, this.foc); if (b.length() > 6) this.foc.copy(a).addScaledVector(b.normalize(), -6);
-    const big = pl.target?.boss && fight ? 5 : 0; this.dd = damp(this.dd, (fight ? 7.3 : 7.8) + clamp(sp - 15, 0, 40) * (fight ? 0.02 : 0.06) + big + (G.portrait ? 1.5 : 0) + (G.far || 0), 3, dt);
+    if (G.lock) { b.subVectors(G.lock.pos, pl.pos); const l = b.length(); if (l > 1) a.addScaledVector(b, Math.min(0.22, 3.2 / l)); } dampV(this.foc, a, fight ? 13 : 15, dt); b.subVectors(a, this.foc); if (b.length() > 6) this.foc.copy(a).addScaledVector(b.normalize(), -6);
+    const big = G.lock ? (G.lock.type === 'rival' ? 3 : 7) : pl.target?.boss && fight ? 5 : 0; this.dd = damp(this.dd, (fight ? 7.3 : 7.8) + clamp(sp - 15, 0, 40) * (fight ? 0.02 : 0.06) + big + (G.portrait ? 1.5 : 0) + (G.far || 0), 3, dt);
     const cp = Math.cos(this.pitch), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); d.set(-sy * cp, Math.sin(this.pitch), -cy * cp); // from focus to camera
     let L = this.dd; b.copy(pl.pos); b.y += 1.2; const hit = Math.min(G.city.ray(this.foc, d, L + 1.2), G.city.ray(b, a.copy(this.foc).addScaledVector(d, L).sub(b).normalize(), L + 1.2)); if (hit < L + 1.2) L = Math.max(2.4, hit - 0.9);
     // squeezed against a wall: drift toward whichever side has more room

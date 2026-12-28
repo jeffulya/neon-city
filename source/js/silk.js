@@ -30,7 +30,7 @@ export class SheetView {
     const { U, R } = sh, g = new THREE.BufferGeometry(), uv = [], ix = []; for (let r = 0; r < R; r++) for (let q = 0; q < U; q++) { uv.push(q / (U - 1), r / (R - 1)); if (r < R - 1 && q < U - 1) { const o = r * U + q; ix.push(o, o + 1, o + U, o + 1, o + U + 1, o + U); } }
     for (const [n, s] of [['position', 'pos'], ['normal', 'nor'], ['tg', 'tan']]) { const at = new THREE.BufferAttribute(new Float32Array(U * R * 3), 3); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, at); (this.at ||= []).push([at, s]); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); const isHair = kind === 'hair';
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, transparent: !isHair, alphaToCoverage: isHair, depthWrite: isHair, vertexShader: 'attribute vec3 tg;varying vec2 q;varying vec3 vP,vN,vT;void main(){q=uv;vP=position;vN=normal;vT=tg;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-      fragmentShader: `precision highp float;varying vec2 q;varying vec3 vP,vN,vT;uniform vec3 uDeep,uTip,uGlow;uniform vec4 uEl,uE2,uE3;uniform float uTime,uFade,uFl,uPw;${LIGHT}${NOISE}
+      fragmentShader: `precision highp float;varying vec2 q;varying vec3 vP,vN,vT;uniform vec3 uDeep,uTip,uGlow;uniform vec4 uEl,uE2,uE3;uniform float uTx;uniform float uTime,uFade,uFl,uPw;${LIGHT}${NOISE}
       void main(){vec3 E=normalize(cameraPosition-vP),N=normalize(vN);if(dot(N,E)<0.)N=-N;vec3 T=normalize(vT);float nr=clamp((distance(vP,cameraPosition)-1.2)/2.4,0.,1.);float v=q.y;
         ${isHair ? `float x=q.x*64.+(ns(vec3(q.x*9.,v*2.4,1.))-.5)*5.*v;float id=floor(x),f=abs(fract(x)-.5)*2.,h1=hh(vec3(id,3.,1.)),h2=hh(vec3(id,9.,4.));float fw=fwidth(x);float len=.70+.30*h1;float thin=mix(1.25,.42,smoothstep(.42,1.,v/len));float s=smoothstep(thin+fw,thin-fw-.05,f)*smoothstep(len,len-.10,v);s=mix(s,thin*.85*step(v,len),smoothstep(.55,1.4,fw));
         s*=smoothstep(0.,.03,min(q.x,1.-q.x)+.012);vec3 H=normalize(uSunD+E);T=normalize(T+N*(h2-.5)*.35);float th=dot(T,H),sp=pow(sqrt(max(0.,1.-th*th)),90.),th2=dot(normalize(T+N*.22),H),sp2=pow(sqrt(max(0.,1.-th2*th2)),26.);float rim=pow(1.-abs(dot(N,E)),2.);
@@ -44,6 +44,7 @@ export class SheetView {
         if(uE2.y>.01)c+=vec3(.5,.8,1.)*pow(max(dot(N,normalize(uSunD+E)),0.),60.)*uE2.y*1.6;
         if(uE2.x>.01)s*=1.-uE2.x*.45*smoothstep(.2,.9,v);
         if(uEl.w>.01)c=mix(c,mix(vec3(.07,.24,.04),vec3(.9,.16,.36),smoothstep(.62,.95,v+(h2-.5)*.25))*(.5+1.1*h1)+vec3(.5,1.,.3)*sp2*.35,uEl.w*.85);
+        if(uTx>.01)c=mix(c,vec3(.05,.08,.01)*(.6+h1)+vec3(.65,1.,.05)*(smoothstep(.35,1.,v)*h2*.9+sp2*.35+rim*.3),uTx*.85);
         if(uE3.x>.01)c=mix(c,vec3(.012,.006,.035)+vec3(.45,.2,1.)*(rim*.9+sp2*.5)+vec3(1.,.9,.8)*step(.965,hh(vec3(id,floor(v*40.),1.)))*(.5+.5*sin(uTime*4.+id))*1.6,uE3.x*.9);
         if(uE3.y>.01)c+=vec3(1.,.25,.38)*smoothstep(.8,.98,sin(v*20.-uTime*13.))*uE3.y*.9;
         if(uE3.z>.01){c=mix(c,vec3(.008,.004,.014)+vec3(.62,.2,1.)*(rim*1.1+sp2*.7),uE3.z*.95);s*=1.-uE3.z*.4*smoothstep(.5,1.,v)*h2;}

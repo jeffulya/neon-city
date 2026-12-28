@@ -2,6 +2,8 @@
 import { V, G, THREE, clamp, rand, pick, hlen } from './util.js';
 import { Enemy } from './enemies.js';
 import { Brood } from './swarm.js';
+import { NAT, natsFor, share } from './natures.js';
+import { GIANTS, TIPS, order, spawn } from './kaiju.js';
 import { Rival, Serpent, Colossus } from './bosses.js';
 import { C } from './fx.js';
 import { PITCH } from './city.js';
@@ -17,13 +19,13 @@ export const PLAN = [
   { kind: 'clear', name: 'Heavy company', quota: 46, cap: 11, mix: { runner: 5, drone: 2, brute: 1.4 }, elite: 1, par: 120, n: 7, theme: 'acid' },
   { kind: 'escape', name: 'Outrun the Leviathan', gates: 17, cap: 2, mix: { drone: 1 }, par: 86, n: 11, theme: 'acid' },
   { kind: 'clear', name: 'Blade gang', quota: 54, cap: 12, mix: { runner: 4, drone: 2, blade: 2.5, brute: 0.6 }, elite: 2, par: 138, n: 7, theme: 'acid' },
-  { kind: 'boss', name: 'The Leviathan', boss: 'serpent', cap: 2, mix: { drone: 1, runner: 1 }, par: 156, n: 9, theme: 'acid' },
+  { kind: 'boss', name: 'Giant', boss: 'giant', gi: 0, cap: 2, mix: { drone: 1, runner: 1 }, par: 156, n: 9, theme: 'acid' },
   { kind: 'clear', name: 'Lockdown', quota: 62, cap: 13, mix: { runner: 4, drone: 3, blade: 2.5, brute: 1.6 }, elite: 2, brood: 1, par: 150, n: 7, theme: 'royal' },
   { kind: 'collect', name: 'City of secrets', shards: 50, need: 32, relics: 3, cap: 5, mix: { runner: 3, drone: 2, blade: 2, brute: 0.6 }, par: 224, n: 11, theme: 'royal' },
   { kind: 'swarm', name: 'The flood', broods: 5, live: 420, tough: 0.16, cap: 3, mix: { runner: 2, blade: 1 }, par: 150, n: 7, theme: 'royal' },
   { kind: 'chase', name: 'No one gets away', targets: 4, cap: 5, mix: { runner: 2, blade: 2, drone: 1 }, time: 202, par: 133, n: 9, theme: 'royal' },
   { kind: 'clear', name: 'The whole city', quota: 76, cap: 15, mix: { runner: 4, drone: 3, blade: 3, brute: 2 }, elite: 3, brood: 2, par: 180, n: 9, theme: 'royal' },
-  { kind: 'boss', name: 'The Colossus', boss: 'colossus', cap: 3, mix: { runner: 2, drone: 1 }, par: 204, n: 9, arena: 2, theme: 'royal' },
+  { kind: 'boss', name: 'Giant', boss: 'giant', gi: 1, cap: 3, mix: { runner: 2, drone: 1 }, par: 204, n: 9, theme: 'royal' },
 ];
 { let c = 0; for (const p of PLAN) { p.lv = c; if (p.kind !== 'swarm') c++; } }
 export function swarmPlan(w) { return { kind: 'swarm', name: ['First wave', 'The nest wakes', 'Red tide', 'No ground left', 'The flood'][w] || `Wave ${w + 1}`, broods: Math.min(7, 3 + w), live: Math.min(560, 240 + w * 70), tough: Math.min(0.4, 0.05 + w * 0.06), cap: w > 1 ? Math.min(6, w) : 0, mix: { runner: 3, blade: 1 + w * 0.2, brute: w > 3 ? 0.7 : 0 }, par: 85 + w * 22, n: 7, theme: ['neon', 'royal', 'acid'][w % 3] }; }
@@ -35,13 +37,14 @@ export const KIND = {
   escape: ['Do not stop', 'Swing through every gate. It is right behind you.'],
   boss: ['Boss fight', 'Watch for the red warnings, and dodge at the last moment.'],
 };
-const BOSS_TIP = { rival: 'Keep hitting to break its guard, then unload.', serpent: 'Destroy the glowing cores along its back.', colossus: 'Break the glowing joints, then hit the heart.' };
+// Which giant shows up is different every run.
+export function cast(p, seed) { if (!p || p.boss !== 'giant') return p; const L = order(seed), id = L[p.gi % L.length]; return { ...p, boss: id, name: GIANTS[id][0], arena: id === 'colossus' ? 2 : 0 }; }
 
 export const PUPS = { rage: ['Rage', 'Double damage', '#ff5a4a', C.red], haste: ['Haste', 'Everything faster', '#5dff9b', C.green], shield: ['Shield', 'Blocks two hits', '#9ff0ff', C.frost], heal: ['Repair', 'Health back', '#ff7ad0', C.pink], surge: ['Surge', 'Powers recharge at once', '#ffe05a', C.gold], catalyst: ['Catalyst', 'Your element is two levels stronger', '#ff9af0', C.plasma], edge: ['Edge', 'Your weapon is two levels stronger', '#d0a8ff', C.violet] };
 export function explorePlan(w) { return { kind: 'collect', name: ['The old quarter', 'Glass heights', 'Midnight mile', 'The undercity', 'Crown district'][w % 5], shards: 40 + Math.min(40, w * 5), need: 30 + Math.min(34, w * 4), relics: 3 + Math.min(3, (w / 2) | 0), cap: Math.min(11, 4 + w), mix: { runner: 4, drone: 2, blade: w > 0 ? 1 + w * 0.3 : 0, brute: w > 1 ? 0.6 + w * 0.15 : 0 }, par: 235 + w * 15, n: 11, theme: ['neon', 'royal', 'acid'][w % 3] }; }
 
 export function endlessPlan(w) {
-  const b = w % 5 === 4; if (b) return { kind: 'boss', name: `Wave ${w + 1}`, boss: ['rival', 'serpent', 'colossus'][((w / 5) | 0) % 3], cap: 3, mix: { runner: 2, drone: 1 }, par: 150, n: 9, arena: ((w / 5) | 0) % 3 === 2 ? 2 : 0, theme: ['neon', 'acid', 'royal'][((w / 5) | 0) % 3] };
+  const b = w % 5 === 4; if (b) return { kind: 'boss', name: `Wave ${w + 1}`, boss: ((w / 5) | 0) % 4 === 3 ? 'rival' : 'giant', gi: ((w / 5) | 0) - (((w / 5) | 0) >> 2), cap: 3, mix: { runner: 2, drone: 1 }, par: 150, n: 9, theme: ['neon', 'acid', 'royal'][((w / 5) | 0) % 3] };
   if (w % 5 === 2) return { ...swarmPlan((w / 5) | 0), name: `Wave ${w + 1}: swarm` };
   return { kind: 'clear', name: `Wave ${w + 1}`, quota: 20 + w * 5, cap: Math.min(15, 6 + (w * 0.7 | 0)), mix: { runner: 5, drone: 1 + w * 0.25, blade: w > 1 ? 0.8 + w * 0.2 : 0, brute: w > 2 ? 0.6 + w * 0.15 : 0 }, elite: w > 1 ? 1 + ((w / 4) | 0) : 0, par: 55 + w * 7, n: 7, theme: ['neon', 'acid', 'royal'][((w / 5) | 0) % 3] };
 }
@@ -49,18 +52,21 @@ export function endlessPlan(w) {
 const a = V(), b = V(), m = V(), MAXS = () => (G.low ? 260 : 640);
 export class Stage {
   constructor(plan, idx) {
-    idx = plan.lv ?? idx;
+    this.si = idx; this.nats = plan.kind === 'free' ? [] : natsFor(G.run.sd || 1, idx, plan.boss); idx = plan.lv ?? idx;
     this.p = plan; this.i = idx; this.t = 0; this.kills = 0; this.spawned = 0; this.sT = 0.6; this.done = false; this.eliteN = 0; this.gates = []; this.gi = 0; this.k = 1 + idx * 0.4 + Math.max(0, idx - 9) * 0.16; this.dk = 1 + idx * 0.1; if (idx > 13) { const x = idx - 13; this.k *= 1.045 ** x; this.dk *= 1.05 ** x; }
     G.maxAtk = 2 + Math.min(5, Math.floor(idx / 2)); G.aggro = 0.95 + Math.min(1.3, idx * 0.085); G.nextAtk = 3.5; this.caught = 0; this.got = 0; this.relics = 0; this.pT = 11;
   }
   start() {
     const p = this.p, P = G.player; if (p.kind === 'chase') for (let i = 0; i < p.targets; i++) { const e = this.add('courier', this.around(45 + i * 12, 70 + i * 12)); e.target = true; }
-    if (p.kind === 'boss') { const at = V(P.pos.x + P.face.x * 45, 0, P.pos.z + P.face.z * 45), k = (1.35 + (this.i - 4) * 0.2) * 1.04 ** Math.max(0, this.i - 13); if (p.boss === 'rival') { this.boss = new Rival(G.city.spot(at.x, at.z, V()).setY(30), this.i < 5 ? (G.diff.heal ? 1.1 : 1.35) : (1.2 + this.i * 0.26) * 1.04 ** Math.max(0, this.i - 13)); G.enemies.push(this.boss); } else { this.boss = p.boss === 'serpent' ? new Serpent(at.setY(40), k) : new Colossus(V(0, 0, 0), k); G.big.push(this.boss); } G.snd.play('boss'); }
+    if (p.kind === 'boss') { const at = V(P.pos.x + P.face.x * 45, 0, P.pos.z + P.face.z * 45), k = (1.35 + (this.i - 4) * 0.2) * 1.04 ** Math.max(0, this.i - 13); if (p.boss === 'rival') { this.boss = new Rival(G.city.spot(at.x, at.z, V()).setY(30), this.i < 5 ? (G.diff.heal ? 1.1 : 1.35) : (1.2 + this.i * 0.26) * 1.04 ** Math.max(0, this.i - 13)); G.enemies.push(this.boss); } else { this.boss = spawn(p.boss, at, k); G.big.push(this.boss); } G.snd.play('boss'); }
     if (p.kind === 'escape') { this.route(); this.hunter = new Serpent(V(P.pos.x - P.face.x * 55, 26, P.pos.z - P.face.z * 55), 1 + this.i * 0.05, true); G.big.push(this.hunter); G.snd.play('boss'); }
+    if (p.boss) for (const e of G.enemies) if (e.boss) e.nat = this.nats[0];
+    // A giant wanders through free exploring. Fight it or leave it.
+    if (G.run.mode === 'explore') { const id = pick(['maw', 'vesper', 'weaver', 'serpent']), g = this.roam = spawn(id, V(P.pos.x + 128, 0, P.pos.z + 128), 0.7 + this.i * 0.15); G.big.push(g); const L = Object.keys(NAT), n = pick(L); for (const e of G.enemies) if (e.owner === g) e.nat = n; }
     if (p.kind === 'collect') this.scatter();
     if (p.kind === 'free') { for (let i = 0; i < 8; i++) this.add('dummy', this.around(18, 70)); this.route(true); }
   }
-  get tip() { return this.p.boss ? BOSS_TIP[this.p.boss] : KIND[this.p.kind]?.[1] || ''; }
+  get tip() { return this.p.boss ? TIPS[this.p.boss] : KIND[this.p.kind]?.[1] || ''; }
   // Hide shards in trails that show off the city: along rails, up walls, over roofs and through swing arcs.
   scatter() {
     const c = G.city, P0 = G.player.pos, RR = 190 + this.p.shards * 1.6, off = (x, z) => Math.hypot(c.wrap(x - P0.x), c.wrap(z - P0.z)), near = (b) => off((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) < RR, rails = c.rails.filter((R) => off(R.ax ? (R.a + R.b) / 2 : R.c, R.ax ? R.c : (R.a + R.b) / 2) < RR), B = c.boxes.filter((b) => b.kind === 0 && b.y0 === 0 && b.y1 > 18 && b.y1 < 95 && near(b)), used = new Set(), put = (x, y, z, relic) => G.items.push({ pos: V(x, y, z), relic, t: Math.random() * 6, bx: x, by: y, bz: z }); let left = this.p.shards, k = 0; const spot = () => { for (let i = 0; i < 40; i++) { const b = pick(B); if (!used.has(b)) { used.add(b); return b; } } return pick(B); };
@@ -83,7 +89,7 @@ export class Stage {
   // Timed boosts appear ahead of you as bright capsules under a beam of light.
   powerups(dt) {
     const P = G.player; this.pT -= dt; if (this.pT <= 0 && G.pups.length < 2 && this.p.kind !== 'free') { this.pT = rand(11, 17); const low = G.run.hp / P.st.maxHp < 0.45, k = low && Math.random() < 0.65 ? 'heal' : pick(['rage', 'haste', 'shield', 'surge', ...(G.run.elem ? ['catalyst', 'catalyst'] : []), ...(G.run.path ? ['edge', 'edge'] : [])]), v0 = P.vel, h0 = hlen(v0), f0 = h0 > 5 ? Math.atan2(v0.x, v0.z) : G.cam.yaw, dd = 20 + h0 * 0.5, p = V(P.pos.x + Math.sin(f0) * dd, 0, P.pos.z + Math.cos(f0) * dd); { const q = G.city.near(p.x, p.z, 3, 0, 4); if (q) { p.x += G.city.nx * (3.5 - G.city.nd); p.z += G.city.nz * (3.5 - G.city.nd); } } p.y = Math.max(G.city.floor(p.x, p.z) + 2.4, Math.min(P.pos.y, 34)); G.pups.push({ k, pos: p, t: 0, col: PUPS[k][2], c: PUPS[k][3] }); G.ui.pop(`${PUPS[k][0]} nearby`, 'green'); }
-    for (let i = G.pups.length - 1; i >= 0; i--) { const q = G.pups[i], D = q.pos.distanceTo(P.pos); q.t += dt; if (D < 20 || (q.t > 9 && D < 60)) q.pos.addScaledVector(a.subVectors(P.pos, q.pos), Math.min(1, dt * (D < 20 ? 4.5 : 0.9))); if (q.t > 26) { G.pups.splice(i, 1); continue; } if (D < 4) { G.pups.splice(i, 1); this.boost(q.k, q.pos); } }
+    for (let i = G.pups.length - 1; i >= 0; i--) { const q = G.pups[i], D = q.pos.distanceTo(P.pos); q.t += dt; if (D < 34 || q.t > 0.8) q.go = (q.go || 0) + dt; if (q.go) { const s = P.vel.length() + 24 + q.go * 80; q.pos.addScaledVector(a.subVectors(P.pos, q.pos).normalize(), Math.min(D, s * dt)); G.fx.spark(q.pos, a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)), q.c, 0.35, 0.16, 1); } q.s = clamp((D - 2) / 12, 0.3, 1); if (D < 5.5) { G.pups.splice(i, 1); this.boost(q.k, q.pos); } }
   }
   boost(k, p) { const P = G.player, B = P.boost, [n, t, , c] = PUPS[k]; if (k === 'heal') G.run.hp = Math.min(P.st.maxHp, G.run.hp + 40); else if (k === 'shield') B.shield = 2; else if (k === 'surge') { B.surge = 10; P.pcd[0] = P.pcd[1] = 0; } else if (k === 'catalyst' || k === 'edge') { G.run.inf = { [k === 'edge' ? 'wp' : 'el']: 2 }; B.inf = 16; B.infK = k; P.refresh(); P.pcd[0] = P.pcd[1] = Math.min(P.pcd[0], P.pcd[1], 0.01); } else B[k] = 12; G.snd.play('power'); G.fx.ring(p, 14, c, 0.6); G.fx.burst(p, c, 14, 26, { life: 0.6, size: 0.12 }); G.fx.goo(p, [c.r * 0.7, c.g * 0.7, c.b * 0.7, 0.4], 14, 20, null, 0.3); P.pup.poke(b.set(0, 1, 0), 0.9); P.pup.flash = 1; G.slowmo(0.3, 0.45); G.fovKick = 1; G.shake = Math.max(G.shake, 0.4); G.inp.buzz(120, 0.8); G.ui.banner(n, t, PUPS[k][2]); }
   // Gates: a path along the streets, one or two blocks apart.
@@ -101,8 +107,10 @@ export class Stage {
   // Which way the course goes after ring i: -1 left, 0 straight on, 1 right.
   turnAt(i) { const g = this.gates, p = g[i - 1] || this.start0 || G.player.pos, q = g[i], n = g[i + 1]; if (!q || !n) return 0; const ax = q.x - p.x, az = q.z - p.z, bx = n.x - q.x, bz = n.z - q.z, c = (ax * bz - az * bx) / ((Math.hypot(ax, az) || 1) * (Math.hypot(bx, bz) || 1)); return c > 0.5 ? 1 : c < -0.5 ? -1 : 0; }
   around(min, max) { const P = G.player, f = hlen(P.vel) > 5 ? Math.atan2(P.vel.x, P.vel.z) : G.cam.yaw; for (let i = 0; i < 14; i++) { const q = f + rand(-1.3, 1.3) * (i > 6 ? 2.4 : 1), r = rand(min, max), x = P.pos.x + Math.sin(q) * r, z = P.pos.z + Math.cos(q) * r; const y = G.city.floor(x, z); if (y > P.pos.y + 32 && i < 12) continue; return V(x, y + 2, z); } return G.city.spot(P.pos.x, P.pos.z, V()); }
-  hatch(at, i) { const k = (1 + (this.k - 1) * 0.6) * G.diff.hp; const e = new Brood(at, 620 * k, i); G.enemies.push(e); G.fx.line(at, a.copy(at).setY(at.y + 80), 1, C.orange, 1); return e; }
-  add(type, pos, o = {}) { const e = new Enemy(type, pos, { hpK: this.k, dmgK: this.dk, ...o }); G.enemies.push(e); if (e.fly) e.pos.y += 8; a.copy(e.pos); G.fx.ring(a, 5, type === 'courier' ? C.gold : C.red, 0.4); G.fx.line(a, b.copy(a).setY(a.y + 60), 0.6, C.red, 0.8); return e; }
+  // What a new enemy is made of, if anything.
+  roll(sh = share(this.si)) { const L = this.nats; return L.length && Math.random() < sh ? pick(L) : undefined; }
+  hatch(at, i) { const k = (1 + (this.k - 1) * 0.6) * G.diff.hp; const e = new Brood(at, 620 * k, i); e.nat = this.nats.length ? this.nats[i % this.nats.length] : undefined; G.enemies.push(e); G.fx.line(at, a.copy(at).setY(at.y + 80), 1, C.orange, 1); return e; }
+  add(type, pos, o = {}) { const e = new Enemy(type, pos, { hpK: this.k, dmgK: this.dk, nat: type === 'courier' ? undefined : type === 'dummy' ? pick([undefined, ...Object.keys(NAT)]) : this.roll(), ...o }); G.enemies.push(e); if (e.fly) e.pos.y += 8; a.copy(e.pos); G.fx.ring(a, 5, type === 'courier' ? C.gold : C.red, 0.4); G.fx.line(a, b.copy(a).setY(a.y + 60), 0.6, C.red, 0.8); return e; }
   place(e) { const p = this.around(40, 75); e.pos.copy(p); if (e.fly) e.pos.y += 8; e.vel.set(0, 0, 0); e.climb = false; e.state = 'spawn'; e.t = 0; if (e.pup) e.pup.fade = 0; else e.fade = 0; G.fx.ring(e.pos, 5, C.red, 0.4); }
   pickType() { const m = Object.entries(this.p.mix || { runner: 1 }).filter((x) => x[1] > 0); let r = Math.random() * m.reduce((s, x) => s + x[1], 0); for (const [k, w] of m) if ((r -= w) <= 0) return k; return m[0][0]; }
 
@@ -130,7 +138,7 @@ export class Stage {
     if (e.type === 'courier') { this.caught++; G.ui.pop(`Caught ${this.caught} of ${this.p.targets}`, 'gold'); G.run.hp = Math.min(G.player.st.maxHp, G.run.hp + 8); return; } if (e === this.boss) { this.bossDown(e); return; } if (this.done || this.p.kind === 'free') return;
     this.kills++; if (e.brood) { if (this.p.kind !== 'swarm') this.kills--; else this.bk = (this.bk || 0) + 1; return; } if (e.mite && this.p.kind !== 'swarm') { this.kills--; return; } if (e.mite) { if (this.kills % 75 === 40 && G.pups.length < 3) this.pT = Math.min(this.pT, 0.01); return; } if (this.p.kind === 'swarm') this.kills--; if ((this.kills % 9 === 4 || e.type === 'brute') && G.pups.length < 3 && !e.elite) this.pT = Math.min(this.pT, 0.01); if (this.p.kind === 'clear' && this.kills === this.p.quota) G.slowmo(0.2, 0.9); if (e.elite) { G.pickups.push({ pos: e.pos.clone(), t: 0 }); }
   }
-  bossDown() { G.slowmo(0.15, 1.6); this.finish(2.6); }
+  bossDown(e) { if (e === this.roam) { G.slowmo(0.2, 0.9); G.ui.pop(`${e.name} is down`, 'gold'); G.score(4000); G.run.hp = Math.min(G.player.st.maxHp, G.run.hp + 40); G.pickups.push({ pos: e.pos.clone().setY(Math.max(3, e.pos.y)), t: 0 }); return; } G.slowmo(0.15, 1.6); this.finish(2.6); }
   finish(wait = 1.5) { if (this.done) return; this.done = true; if (this.hunter) { this.hunter.alive = false; this.hunter.dt = 0; } G.orbs.length = G.items.length = G.pups.length = 0; for (const e of G.enemies) if (e.alive && (!e.boss || e.brood)) { e.hp = 0; e.elite = false; e.alive = false; e.t = 0; e.vel.set(rand(-8, 8), 12, rand(-8, 8)); e.threat = 0; } G.snd.play('clear'); G.player.inv = 9; G.cleared(wait); }
   // Where to go right now, and what to do there, in plain words.
   get goal() {
@@ -140,7 +148,7 @@ export class Stage {
     if (k === 'chase') { const L = foes.filter((e) => e.type === 'courier'), e = near(L), n = this.p.targets - this.caught; return { p: e?.pos, col: '#ffd23f', t: `Catch the gold courier${n > 1 ? `s. ${n} to go` : ''}` }; }
     if (k === 'collect') { const q = this.nextItem(), n = this.p.need - this.got, m = this.p.relics - this.relics; return { p: q?.pos, col: q?.relic ? '#ffd23f' : '#5ff2ff', t: n > 0 ? `Collect ${n} more blue shards` : `Find the ${m > 1 ? `${m} gold relics` : 'last gold relic'} on the rooftops` }; }
     if (k === 'escape') return { p: this.gates[this.gi], col: '#5dff9b', t: `Reach the green ring. ${this.p.gates - this.gi} to go` };
-    if (k === 'boss') { const c = foes.filter((e) => e.type === 'core'), e = c.length ? near(c) : this.boss; return { p: e?.pos, col: '#ff8a1f', t: this.p.boss === 'rival' ? (this.boss.state === 'down' ? 'She is open. Hit her with everything' : 'Keep hitting to break her guard') : this.p.boss === 'serpent' ? (this.boss.head.hidden ? 'Smash the glowing cores on its back' : 'Attack its head') : this.boss.heart.hidden ? 'Smash the glowing joints' : 'Climb up and hit its heart' }; }
+    if (k === 'boss') { const c = foes.filter((e) => e.type === 'core'), e = c.length ? near(c) : this.boss; return { p: e?.pos, col: '#ff8a1f', t: this.p.boss === 'rival' ? (this.boss.state === 'down' ? 'She is open. Hit her with everything' : 'Keep hitting to break her guard') : this.p.boss === 'serpent' ? (this.boss.head.hidden ? 'Smash the glowing cores on its back' : 'Attack its head') : this.boss.heart.hidden ? 'Smash the glowing weak points' : this.p.boss === 'colossus' ? 'Climb up and hit its heart' : 'Finish it. Hit the last glowing core' }; }
     return null;
   }
   // Shown at the top of the screen.

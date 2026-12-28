@@ -1,4 +1,6 @@
 // The hero: running, wall-running, swinging, dashing, and every attack.
+import { MASTER } from './tricks3.js';
+import { match } from './natures.js';
 import { V, G, clamp, damp, dampV, hlen, rand, pick } from './util.js';
 import { Puppet, POSES, MOVES, FINISH, LAUNCH, SLAM, SPIKE, AIR, AIRFIN, rgb, LEG } from './puppets.js';
 import { C } from './fx.js';
@@ -9,17 +11,19 @@ import { Tricks, trait } from './tricks.js';
 
 const UP = V(0, 1, 0), a = V(), b = V(), c = V(), d = V(), e = V(), w = V();
 const GRAV = 38, METHOD = { air: 'air_', strike: 'strikeState', power: 'power_' };
-export const LOOK = () => ({ body: 'hero', scale: 1.34, col: rgb(0x62ccff), col2: rgb(0x3a1fc0), glow: rgb(0x46e8ff), out: rgb(0x38c8ff, 0.9), add: 0.012, uDeep: [0, 0, 0], uTip: [0, 0, 0], uGlow: [0, 0, 0], el: Array(12).fill(0) });
+export const LOOK = () => ({ body: 'hero', scale: 1.34, col: rgb(0x62ccff), col2: rgb(0x3a1fc0), glow: rgb(0x46e8ff), out: rgb(0x38c8ff, 0.9), add: 0.012, uDeep: [0, 0, 0], uTip: [0, 0, 0], uGlow: [0, 0, 0], el: Array(13).fill(0) });
 
 export class Player extends Powers {
   constructor(run) {
     super(); this.run = run; this.pos = V(0, 3, 0); this.vel = V(); this.r = 0.7; this.h = 1.25; this.hit = {}; this.pup = new Puppet(LOOK()); this.wish = V(); this.face = V(0, 0, 1);
     this.sw = { A: V(), vis: V(), L: 20, t: 0 }; this.wn = V(); this.dashD = V(); this.atk = V(0, 0, 1); this.trail = []; this.tr = new Tricks(this); this.refresh(); this.spawn(V(0, 3, 0));
   }
-  refresh() { queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, size: this.st.size, col: rgb({ fire: 0xff7a2a, volt: 0x7f9cff, frost: 0x9fecff, plasma: 0xff5ad0, steam: 0xffc4a8, glass: 0xa8b8ff }[this.st.el] ?? (this.st.el ? parseInt(ELEMENTS[this.st.el].color.slice(1), 16) : 0x9fe4ff), this.st.metal ? 0.25 : 0.5) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
+  refresh() { this.mt = {};  queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, size: this.st.size, col: rgb({ fire: 0xff7a2a, volt: 0x7f9cff, frost: 0x9fecff, plasma: 0xff5ad0, steam: 0xffc4a8, glass: 0xa8b8ff }[this.st.el] ?? (this.st.el ? parseInt(ELEMENTS[this.st.el].color.slice(1), 16) : 0x9fe4ff), this.st.metal ? 0.25 : 0.5) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
   spawn(p, face) {
     this.pos.copy(p); this.vel.set(0, 0, 0); if (face) this.face.copy(face); this.state = 'air'; this.t = 0; this.lines = this.st.lines; this.dashes = this.st.dashes; this.hops = this.st.hops; this.dashT = 0; this.dashCd = 0; this.inv = 0; this.perf = 0; this.buf = {}; this.target = null; this.soft = null; this.ci = 0; this.saved = 0; this.wait = 0; this.heavyCd = 0; this.coy = 0; this.relT = 9; this.sling = false; this.airSw = 0; this.counterT = 0; this.style = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.lastMove = ''; this.stepT = 0; this.dead = false; this.hurtT = -9; this.driveT = 0; this.trail.length = 0; this.air = 0; this.boost = { rage: 0, haste: 0, shield: 0 }; this.dodgeCd = 0; this.dashHit = 0; this.guide = null; this.grindCd = 0; this.glide = false; this.slamHit = 0; this.engage = 0; this.auto = false; this.resetPowers(); this.airS = false; this.airN = 0; this.tapS = -9;
   }
+  // How well her element works on this enemy.
+  versus(q) { if (!q.nat) return 1; const k = q.nat; let m = this.mt[k] ??= match(this.st.els, k); if (this.asc) m = Math.max(1, m); return q.boss ? Math.sqrt(m) : m; }
   // Bitten by the swarm: small, steady damage that never knocks her about.
   nibble(d) { if (this.dead || this.inv > 0 || G.state !== 'play') return; d *= this.st.hurt; this.run.hp -= d; G.stats.hurt += d; G.ui.vg = Math.max(G.ui.vg || 0, 0.5); G.snd.play('bite'); this.pup.flash = Math.max(this.pup.flash, 0.25); if (this.run.hp <= 0) { this.run.hp = 0.01; this.perf = 0; this.boost.shield = 0; this.hurt(999, this.pos); } }
   get speedK() { return (1 - 0.022 * Math.min(14, G.swarm?.on || 0)) * (this.driveT > 0 ? 1.18 : 1) * (this.boost.haste > 0 ? 1.25 : 1); }
@@ -35,9 +39,9 @@ export class Player extends Powers {
     this.t += dt; this.relT += dt; this.heavyCd -= dt; this.inv -= dt; this.hurtT -= dt; this.counterT -= dt; this.wait -= dt; this.perf -= dt; this.dodgeCd -= dt; this.dashHit -= dt; this.grindCd -= dt; this.slamHit -= dt; this.engage -= dt; this.boost.rage -= dt; this.boost.haste -= dt;
     if (this.dashes < S.dashes) { this.dashCd -= dt; if (this.dashCd <= 0) { this.dashes++; this.dashCd = S.dashCd; } }
     this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; this.style = Math.max(0, this.style - dt * (0.05 + this.style * 0.028));
-    if (this.driveT > 0) { this.driveT -= dt; this.run.drive = Math.max(0, this.driveT / S.driveT); this.lines = S.lines; if (this.driveT <= 0) this.run.drive = 0; }
+    if (this.driveT > 0) { this.driveT -= dt; this.run.drive = Math.max(0, this.driveT / S.driveT); this.lines = S.lines; if (this.asc && (this.ascT -= dt) <= 0) { this.ascT = 0.8; this.tr.ascend(); } if (this.driveT <= 0) { this.run.drive = 0; this.asc = false; } }
     if (inp.take('drive') && this.run.drive >= 1 && this.driveT <= 0) this.overdrive();
-    this.feel(dt); if ((this.scanT = (this.scanT || 0) - dt) <= 0) { this.scanT = 0.06; this.soft = this.acquire(); }
+    this.feel(dt); if ((this.scanT = (this.scanT || 0) - dt) <= 0) { this.scanT = 0.06; this.soft = this.acquire(); } this.lockOn(dt);
 
     if (this.buf.jump > 0 && ['strike', 'swipe', 'zip', 'dashing', 'blitz', 'pull'].includes(this.state)) { this.carry(1.6, 0); this.target = null; this.chain = false; this.jump(21.5); }
     if (this.state === 'power') { /* committed */ } else if (this.buf.pull > 0 && this.lines > 0 && !['slam', 'dodging', 'pull', 'strike'].includes(this.state)) this.webPull();
@@ -230,7 +234,14 @@ export class Player extends Powers {
   }
 
   // ---------- fighting ----------
+  // Lock on: she keeps after one weak point, and the camera keeps it in view.
+  lockOn(dt) {
+    const ok = G.stage?.p.boss || G.stage?.roam?.alive; if (G.inp.take('lock') && ok) { if (G.opt.lock !== false) { G.opt.lock = false; G.ui.pop('Lock-on off', 'hero'); } else { G.opt.lock = true; G.ui.pop('Lock-on', 'hero'); } G.saveOpt?.(); G.snd.play('gate', 1.4); }
+    G.lock = null; if (!ok || G.opt.lock === false || G.stage.done) { this.lk = null; return; } const see = (q) => q.alive && (!q.hidden || q.shield > 0 || q.type === 'rival'); let best = null, bs = 1e9; for (const q of G.enemies) { if (!q.boss || q.brood || !see(q)) continue; let s = q.pos.distanceTo(this.pos) + (q.shield > 0 ? 25 : 0); if (q === this.lk) s = s * 0.55 - 6; if (s < bs) { bs = s; best = q; } } if (best && best.pos.distanceTo(this.pos) > 95) best = null; this.lk = best; G.lock = best; if (!best) return;
+    const R = best.rad * 1.9 + 0.6, D = G.cam.pos.distanceTo(best.pos), cq = G.cam.c.quaternion, w = clamp(D * 0.006, 0.07, 0.4), x1 = a.set(1, 0, 0).applyQuaternion(cq), y1 = b.set(0, 1, 0).applyQuaternion(cq), col = best.shield > 0 ? C.white : C.gold, k = R * (1 + 0.05 * Math.sin(G.time * 6)), g = G.time * 0.7, co = Math.cos(g), si = Math.sin(g); for (let i = 0; i < 4; i++) { const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, pt = (u, v) => V().copy(best.pos).addScaledVector(x1, u * co - v * si).addScaledVector(y1, u * si + v * co); G.fx.line(pt(sx * k, sy * k), pt(sx * k * 0.5, sy * k), w, col, 0.95); G.fx.line(pt(sx * k, sy * k), pt(sx * k, sy * k * 0.5), w, col, 0.95); }
+  }
   acquire(range = this.st.range, not) {
+    { const q = G.lock; if (q && q !== not && q.alive && !q.hidden) { const D = q.pos.distanceTo(this.pos) - q.rad; if (D < range * 2.4 && G.city.clear(this.pos, q.pos)) return q; } }
     const f = this.dir(c), P = this.pos; let best = null, bs = 1e9;
     for (const q of G.enemies) {
       if (!q.alive || q.hidden || q === not || q.cl) continue; const dx = q.pos.x - P.x, dy = q.pos.y - P.y, dz = q.pos.z - P.z, D = Math.sqrt(dx * dx + dy * dy + dz * dz) - q.rad; if (D > (q.boss ? range * 1.5 : range)) continue;
@@ -248,7 +259,7 @@ export class Player extends Powers {
   zip(dt) {
     const t = this.target, S = this.st; if (!t || !t.alive) { this.exit(); return; } a.copy(t.pos).addScaledVector(t.vel, 0.04).sub(this.pos); const D = a.length(), sp = Math.min(72, 40 + this.t * 340) * G.pace * this.speedK; a.multiplyScalar(1 / (D || 1)); this.atk.copy(a); this.vel.copy(a).multiplyScalar(Math.min(sp, (D * 1) / Math.max(dt, 0.004)));
     G.city.move(this.pos, this.vel, this.r * 0.6, this.h * 0.7, dt, this.hit); if (this.hit.wall && this.t > 0.05) this.pos.y += 26 * dt; this.ghost(0.03, dt);
-    if (D - t.rad <= S.reach + 0.5) this.strike(); else if (this.t > 0.6) this.exit();
+    if (D - t.rad <= S.reach + 0.5) this.strike(); else if (this.t > (t === G.lock ? 1 : 0.6)) this.exit();
   }
   strike() {
     const S = this.st, n = S.combo; this.fin = this.ci >= n - 1; const set = MOVES[S.w.moves]; this.move = this.fin ? FINISH[S.w.moves] : set[this.ci % set.length]; this.dur = (this.fin ? 0.5 : 0.31) / (S.spd * (this.driveT > 0 ? 1.35 : 1)) * (this.auto ? 1.12 : 1); if (this.fin) this.dur = Math.max(this.dur, 0.3); this.engage = 0.35; this.go('strike'); this.did = false; this.kind = 'hit'; this.lift(set);
@@ -283,7 +294,7 @@ export class Player extends Powers {
     const t = this.target, S = this.st, u = this.t / this.dur; if (!t) { this.exit(); return; }
     if ((t.mite && !t.alive) || t.tow > G.time) { this.vel.multiplyScalar(Math.exp(-7 * dt)); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); } else {
     // stay locked on while both of you keep moving
-    a.subVectors(this.pos, t.pos).setY(0); if (a.lengthSq() < 0.02) a.copy(this.atk).negate(); a.normalize(); if (this.airS) { a.copy(this.aO); a.y = this.aY / (t.rad + S.reach * 0.72); } a.multiplyScalar(t.rad + S.reach * 0.72); a.add(t.pos).sub(this.pos); if (t.rad > 2) a.y *= 0.5; b.copy(a).multiplyScalar(this.airS ? 13 : 17); if (b.length() > 58) b.setLength(58); this.vel.copy(b).addScaledVector(t.vel, 0.9); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit);
+    a.subVectors(this.pos, t.pos).setY(0); if (a.lengthSq() < 0.02) a.copy(this.atk).negate(); a.normalize(); if (this.airS) { a.copy(this.aO); a.y = this.aY / (t.rad + S.reach * 0.72); } a.multiplyScalar(t.rad + S.reach * 0.72); a.add(t.pos).sub(this.pos); if (t.rad > 2) a.y *= 0.5; if (t.type === 'rival') a.y = clamp(a.y, -0.8, 0.8); b.copy(a).multiplyScalar(this.airS ? 13 : 17); if (b.length() > 58) b.setLength(58); this.vel.copy(b).addScaledVector(t.vel, 0.9); if (t.type === 'rival') this.vel.y = clamp(this.vel.y, -22, 9); G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit);
     c.subVectors(t.pos, this.pos).setY(0); const gap = c.length(); if (gap > 0.3) { this.atk.copy(c.multiplyScalar(1 / gap)); if (!t.boss && t.vel) { const q = t.vel.x * this.atk.x + t.vel.z * this.atk.z, w = Math.max(0, t.rad + S.reach * 0.6 - gap) * 22; if (q < w && gap < 7) { t.vel.x += this.atk.x * (w - q); t.vel.z += this.atk.z * (w - q); } } } }
     if (S.w.look?.rope && !this.did) this.pup.lashTo = t.pos; this.pup.lashD.subVectors(t.pos, this.pos).normalize(); if (!this.did && u >= 0.36) { this.did = true; this.connect(t); if (this.state !== 'strike') return; }
     if (u >= (this.fin ? 0.95 : 0.82)) {
@@ -319,11 +330,11 @@ export class Player extends Powers {
   }
   // Set off the trick for this weapon and element, twice if the element is far enough along.
   fire1(base, t, D, big) { const S = this.st; if (!S.el || !t) return; this.tr.trick(S.el, base, t, D * 0.8, big); if (t.mite && !big) return; if (S.te >= 5) this.delay(0.3, () => { const q = t.alive ? t : this.acquire(16); if (q) this.tr.trick(S.el, base, q, D * 0.5, false); }); if (big && G.time - (this.said || -9) > 7) { this.said = G.time; G.ui.pop(G.sigName(S.el, base), 'gold'); } }
-  color() { const S = this.st; return this.driveT > 0 ? C.gold : S.el ? EC[S.el] || (EC[S.el] = new C.red.constructor(ELEMENTS[S.el].color)) : C.hero; }
-  element(q, dmg, sure) { if (q.mite) return;
-    const S = this.st; if (S.wind && (sure || Math.random() < 0.3) && !q.boss) q.vel.y = Math.max(q.vel.y, sure ? 13 : 7); if (S.water && (sure || Math.random() < 0.4)) { q.wet = G.time + 4; q.chill = Math.max(q.chill, 0.9); } if (S.metal && (sure || Math.random() < 0.35)) { q.frail = G.time + 3.5; if (q.armor > 0) q.armor = Math.max(0.01, q.armor - 0.25); } if (S.earth && (sure || Math.random() < 0.3)) { if (!q.boss) q.stun = Math.max(q.stun || 0, 0.7); G.fx.el.chunks(q.pos, sure ? 5 : 2, 9); } if (sure) { if (S.gravity && !q.boss) { for (const o of G.enemies) if (o !== q && o.alive && !o.boss && !o.hidden && o.pos.distanceTo(q.pos) < 8) { o.vel.addScaledVector(w.subVectors(q.pos, o.pos).normalize(), 15); } } if (S.sound) this.tr.pay('sound', q, dmg * 0.6, this.pos); if (S.shadow) this.tr.pay('shadow', q, dmg * 0.6); if (S.time && q.stasis) q.stasis(0.35 + 0.12 * S.time); if (S.plant) this.tr.root(q, 0.5 + 0.15 * S.plant); if (S.fire) { q.burn = 3.4; q.burnD = S.dmg * 0.26 * S.fire; } if (S.frost) { q.freeze ? q.freeze(0.9 + 0.35 * S.frost) : (q.chill = 2); } if (S.volt) { q.shock ? q.shock(0.7 + 0.25 * S.volt) : 0; let n = S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 15) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.35, { dir: UP, knock: 2, up: 3 }); o.shock?.(0.4); } } return; }
+  color() { const S = this.st; return this.driveT > 0 && !this.asc ? C.gold : S.el ? EC[S.el] || (EC[S.el] = new C.red.constructor(ELEMENTS[S.el].color)) : C.hero; }
+  element(q, dmg, sure) { if (q.mite || G.nm(q) < 0.8) return;
+    const S = this.st; if (S.wind && (sure || Math.random() < 0.3) && !q.boss) q.vel.y = Math.max(q.vel.y, sure ? 13 : 7); if (S.water && (sure || Math.random() < 0.4)) { q.wet = G.time + 4; q.chill = Math.max(q.chill, 0.9); } if (S.metal && (sure || Math.random() < 0.35)) { q.frail = G.time + 3.5; if (q.armor > 0) q.armor = Math.max(0.01, q.armor - 0.25); } if (S.earth && (sure || Math.random() < 0.3)) { if (!q.boss) q.stun = Math.max(q.stun || 0, 0.7); G.fx.el.chunks(q.pos, sure ? 5 : 2, 9); } if (sure) { if (S.gravity && !q.boss) { for (const o of G.enemies) if (o !== q && o.alive && !o.boss && !o.hidden && o.pos.distanceTo(q.pos) < 8) { o.vel.addScaledVector(w.subVectors(q.pos, o.pos).normalize(), 15); } } if (S.sound) this.tr.pay('sound', q, dmg * 0.6, this.pos); if (S.shadow) this.tr.pay('shadow', q, dmg * 0.6); if (S.time && q.stasis) q.stasis(0.35 + 0.12 * S.time); if (S.plant) this.tr.root(q, 0.5 + 0.15 * S.plant); if (S.poison) this.tr.venom(q, 3); if (S.fire) { q.burn = 3.4; q.burnD = S.dmg * 0.26 * S.fire; } if (S.frost) { q.freeze ? q.freeze(0.9 + 0.35 * S.frost) : (q.chill = 2); } if (S.volt) { q.shock ? q.shock(0.7 + 0.25 * S.volt) : 0; let n = S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 15) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.35, { dir: UP, knock: 2, up: 3 }); o.shock?.(0.4); } } return; }
     if (S.fire && Math.random() < 0.2 + 0.15 * S.fire) { q.burn = 3; q.burnD = S.dmg * 0.22 * S.fire; } if (S.frost && Math.random() < 0.18 + 0.14 * S.frost) q.chill = 1.6 + 0.6 * S.frost;
-    if (S.sound && Math.random() < 0.3) { G.fx.ring(q.pos, 3, G.fx.el.hot.sound, 0.22); this.tr.pay('sound', q, dmg * 0.5, this.pos); } if (S.shadow && Math.random() < 0.28) this.tr.pay('shadow', q, dmg * 0.8); if (S.time && Math.random() < 0.2) q.stasis?.(0.3); if (S.plant && Math.random() < 0.25) this.tr.root(q, 0.5); if (S.gravity && Math.random() < 0.3 && !q.boss) for (const o of G.enemies) if (o !== q && o.alive && !o.boss && o.pos.distanceTo(q.pos) < 7) o.vel.addScaledVector(w.subVectors(q.pos, o.pos).normalize(), 9);
+    if (S.sound && Math.random() < 0.3) { G.fx.ring(q.pos, 3, G.fx.el.hot.sound, 0.22); this.tr.pay('sound', q, dmg * 0.5, this.pos); } if (S.shadow && Math.random() < 0.28) this.tr.pay('shadow', q, dmg * 0.8); if (S.time && Math.random() < 0.2) q.stasis?.(0.3); if (S.plant && Math.random() < 0.25) this.tr.root(q, 0.5); if (S.poison && Math.random() < 0.6) this.tr.venom(q, 1); if (S.gravity && Math.random() < 0.3 && !q.boss) for (const o of G.enemies) if (o !== q && o.alive && !o.boss && o.pos.distanceTo(q.pos) < 7) o.vel.addScaledVector(w.subVectors(q.pos, o.pos).normalize(), 9);
     if (S.volt && Math.random() < 0.2 + 0.12 * S.volt) { let n = 1 + S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 14) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.5, { dir: b.subVectors(o.pos, q.pos).normalize(), knock: 6, up: 2 }); } }
   }
   blast(p, r, dmg, col, skip) { G.fx.light(p, col, 9, r * 2.4, 0.45); G.fx.ring(p, r, col, 0.42); G.fx.burst(p, col, 22, 24, { life: 0.45, size: 0.16 }); for (const q of G.enemies.slice()) if (q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) q.damage(dmg, { dir: w.subVectors(q.pos, p).normalize(), knock: 24, up: 13, heavy: true, special: true }); }
@@ -349,7 +360,7 @@ export class Player extends Powers {
   }
   addStyle(x, id) { const k = id === this.lastMove ? 0.45 : 1; this.lastMove = id; this.style = Math.min(6.99, this.style + x * k * (this.air > 0.5 ? 1.25 : 1)); G.stats.style = Math.max(G.stats.style, this.style); }
   gain(x) { if (this.driveT > 0) return; const was = this.run.drive; this.run.drive = Math.min(1, was + x * this.st.drive); if (was < 1 && this.run.drive >= 1) { G.ui.pop('Overdrive ready', 'gold'); G.snd.play('pick'); } }
-  overdrive() { this.driveT = this.st.driveT; this.run.drive = 1; G.snd.play('drive'); G.slowmo(0.3, 0.45); G.fovKick = 1.2; G.shake = 0.5; G.fx.ring(this.pos, 16, C.gold, 0.7); this.blast(this.pos, 9, this.st.dmg * 1.5, C.gold); G.ui.pop('Overdrive!', 'gold'); this.inv = 1; this.dashes = this.st.dashes; }
+  overdrive() { this.driveT = this.st.driveT; this.run.drive = 1; G.snd.play('drive'); G.slowmo(0.3, 0.45); G.fovKick = 1.2; G.shake = 0.5; G.fx.ring(this.pos, 16, C.gold, 0.7); this.blast(this.pos, 9, this.st.dmg * 1.5, C.gold); const M = S6(this.st); G.ui.pop(M ? M + '!' : 'Overdrive!', 'gold'); if (M) { this.asc = true; this.ascT = 0.5; this.tr.ascend(true); G.snd.play('nova', 0.7); G.slowmo(0.2, 0.6); } this.inv = 1; this.dashes = this.st.dashes; }
   hurt(dmg, from, heavy) {
     if (this.dead || G.state !== 'play') return false; if (this.perf > 0 && this.inv > 0) { this.perfect(); return false; } if (this.inv > 0) return false; if (this.boost.shield > 0) { this.boost.shield--; this.inv = 0.8; G.fx.ring(this.pos, 7, C.frost, 0.4); G.snd.play('gate', 0.5); G.ui.pop('Shield took it', 'hero'); return false; }
     dmg *= this.st.hurt * (this.driveT > 0 ? 0.5 : 1); this.run.hp -= dmg; this.inv = 0.75; this.hurtT = 0.28; this.style = Math.max(0, this.style - 1.1); this.combo = 0; G.stats.hurt += dmg; this.pup.flash = 1; a.subVectors(this.pos, from).normalize(); this.pup.poke(a, -0.6); G.stage?.onHurt?.(); G.shake = Math.max(G.shake, 0.6); G.stop = 0.08; G.snd.play('hurt'); G.inp.buzz(120, 1); G.ui.hurt(); G.fx.burst(this.pos, C.red, 16, 16);
@@ -399,7 +410,7 @@ export class Player extends Powers {
     if (this.driveT > 0 && Math.random() < dt * 60) { a.copy(P).add(c.set(rand(-1, 1), rand(-1, 1), rand(-1, 1))); fx.spark(a, c.set(0, 6, 0), C.gold, 0.4, 0.12, 2); } if (this.relT < 0.35 && this.sling && Math.random() < dt * 90) fx.spark(P, c.copy(this.vel).multiplyScalar(0.2), C.gold, 0.4, 0.12, 2);
   }
   draw(B, dt) {
-    const p = this.pup, bp = this.body(w), dr = this.driveT > 0, col = dr ? C.gold : C.hero; p.look.out = dr ? GOLD : BLUE; p.look.glow = dr ? GLG : GLB; SKIN(this, p, dt); if (this.hurtT > -0.47 && this.hurtT < 0.2) p.flash = 0.35 + 0.35 * Math.sin(G.real * 40);
+    const p = this.pup, bp = this.body(w), dr = this.driveT > 0 && !this.asc, col = dr ? C.gold : C.hero; p.look.out = dr ? GOLD : BLUE; p.look.glow = dr ? GLG : GLB; SKIN(this, p, dt); if (this.hurtT > -0.47 && this.hurtT < 0.2) p.flash = 0.35 + 0.35 * Math.sin(G.real * 40);
     for (let i = this.trail.length - 1; i >= 0; i--) { const g = this.trail[i]; g.t -= dt; if (g.t <= 0) { this.trail.splice(i, 1); continue; } B.bodies.add('hero', g.m, { a: p.look.col, b: p.look.col2, glow: p.look.glow, rim: g.sh ? [1.1, 0.35, 1.6] : dr ? GOLD : BLUE, fade: g.sh ? Math.min(0.95, g.t * 5) : (g.t / 0.24) ** 1.5 * 0.55, ghost: true }); }
     p.away = this.away; if (this.state !== 'strike' || this.t / this.dur > 0.62) p.lashTo = this.state === 'power' && this.pw?.k === 'reel' && this.pw.L?.[0] ? this.pw.L[0].pos : null; p.draw(B, bp); b.copy(this.vel); if (b.lengthSq() < 9) b.copy(this.face); b.normalize().negate(); G.fx.cloth(p.neck, this.vel, b, dt, false);
     if (this.state === 'swing') { const s = this.sw, h = this.lastSide > 0 ? p.handL : p.hand; void h; G.fx.glow(s.vis, 2.2, this.win ? C.gold : C.hero, 0.8); }
@@ -413,5 +424,7 @@ export class Player extends Powers {
     if (n && !this.dead) { a.subVectors(n.pos, this.pos); const far = a.length(), al = clamp((far - 12) / 10, 0, 1); if (al > 0) { a.normalize(); b.crossVectors(a, UP).normalize(); const t = c.copy(bp).addScaledVector(a, 3.3), A1 = d.copy(t).addScaledVector(a, -0.62).addScaledVector(b, 0.5); G.fx.line(t, A1, 0.1, C.red, al); G.fx.line(t, e.copy(A1).addScaledVector(b, -1), 0.1, C.red, al); } }
   }
 }
-const EC = { gravity: C.grav, sound: C.sound, shadow: C.shade, time: C.time, plant: C.leaf, wind: C.wind, water: C.water, metal: C.steel, earth: C.earth, fire: C.fire, volt: C.volt, frost: C.frost, plasma: C.plasma, steam: C.steam, glass: C.glass };
+// A mastered element turns Overdrive into something of its own.
+const S6 = (S) => (S.te >= 6 && S.el ? S.els.map((k) => MASTER[k][0]).join(' and ') : '');
+const EC = { gravity: C.grav, sound: C.sound, shadow: C.shade, time: C.time, plant: C.leaf, poison: C.tox, wind: C.wind, water: C.water, metal: C.steel, earth: C.earth, fire: C.fire, volt: C.volt, frost: C.frost, plasma: C.plasma, steam: C.steam, glass: C.glass };
 const BLUE = rgb(0x38c8ff, 0.9), GOLD = rgb(0xffb93f, 1.4), GLB = rgb(0x3fe4ff), GLG = rgb(0xffc23f);

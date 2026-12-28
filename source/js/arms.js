@@ -15,6 +15,7 @@ export const ELEMENTS = {
   shadow: { name: 'Shadow', color: '#c25cff', feel: 'Slips around in silence and turns on a dime, even in the air', mv: MV({ run: 1.1, acc: 1.7, air: 1.4, land: 0.5 }) },
   time:   { name: 'Time', color: '#ffd890', feel: 'Hangs in the air longer, and her dodges stretch time', mv: MV({ run: 1.05, acc: 1.3, grav: 0.86, swing: 1.06, air: 1.15 }) },
   plant:  { name: 'Thorn', color: '#86e052', feel: 'Vines sling her higher and farther, and her hits heal her', mv: MV({ jump: 1.12, swing: 1.12, acc: 1.15, grav: 0.94 }) },
+  poison: { name: 'Poison', color: '#d2ff2e', feel: 'Slick and quick, and slides a little', mv: MV({ run: 1.08, acc: 1.2, slide: 0.6, swing: 1.04 }) },
   plasma: { name: 'Plasma', of: ['fire', 'volt'], color: '#ff6ad8' }, steam: { name: 'Steam', of: ['fire', 'frost'], color: '#ffd9c8' }, glass: { name: 'Stormglass', of: ['volt', 'frost'], color: '#b8c8ff' },
   wildfire: { name: 'Wildfire', of: ['fire', 'wind'], color: '#ffb14a', text: 'A burning whirlwind wanders off on its own and sets fire to whatever it catches.' },
   boil:   { name: 'Boiling point', of: ['fire', 'water'], color: '#ff9a8a', text: 'The ground floods with boiling water. Bubbles swell and burst under their feet.' },
@@ -78,9 +79,21 @@ export const ELEMENTS = {
   rainforest: { name: 'Rainforest', of: ['plant', 'water'], color: '#68c4a8', text: 'A soaked jungle grows out of the street and keeps spreading.' },
   razorvine: { name: 'Razor vine', of: ['plant', 'metal'], color: '#b2e3a3', text: 'Steel-tipped vines hold them and tear through their armor.' },
   deeproots: { name: 'Deep roots', of: ['plant', 'earth'], color: '#b3c052', text: 'Roots break up the street, stun them, and spread.' },
+  bile: { name: 'Dragon bile', of: ['poison', 'fire'], color: '#e8c434', text: 'A sickness that burns. It jumps to the next enemy and sets them alight.' },
+  nerve: { name: 'Nerve shock', of: ['poison', 'volt'], color: '#b0d896', text: 'Venom spreads from enemy to enemy, and each new one gets a jolt.' },
+  frostbite: { name: 'Frostbite', of: ['poison', 'frost'], color: '#b8f896', text: 'The sickness spreads as cold and freezes everyone it reaches.' },
+  plaguewind: { name: 'Plague wind', of: ['poison', 'wind'], color: '#cdff8b', text: 'A foul wind carries the poison through the crowd and lifts them up.' },
+  acidrain: { name: 'Acid rain', of: ['poison', 'water'], color: '#8ed496', text: 'The sickness spreads in splashes and leaves everyone soaked and slow.' },
+  rust: { name: 'Rust', of: ['poison', 'metal'], color: '#d8f291', text: 'Spreads through armor and eats it away. Everyone takes more damage.' },
+  blight: { name: 'Blight', of: ['poison', 'earth'], color: '#d9d040', text: 'The ground turns rotten under each one it reaches and stuns them.' },
+  toxicwell: { name: 'Toxic collapse', of: ['gravity', 'poison'], color: '#bdbc96', text: 'Pulls them into one spot, then floods it with venom.' },
+  rattle: { name: 'Rattlesnake', of: ['sound', 'poison'], color: '#e8bc63', text: 'A rattle that gets louder and louder. The last beat poisons everyone.' },
+  widow: { name: 'Widow kiss', of: ['shadow', 'poison'], color: '#caae96', text: 'Copies of you strike in turn, and every touch is venom.' },
+  decay: { name: 'Slow decay', of: ['time', 'poison'], color: '#e8ec5f', text: 'Time stops while the poison keeps working. It all lands at once.' },
+  belladonna: { name: 'Belladonna', of: ['plant', 'poison'], color: '#acf040', text: 'Beautiful flowers, deadly pollen. Each bloom poisons and spreads.' },
   ore:    { name: 'Iron spine', of: ['metal', 'earth'], color: '#d0a890', text: 'A ridge of raw ore tears up through the street in every direction.' },
 };
-export const PURE = ['fire', 'volt', 'frost', 'wind', 'water', 'metal', 'earth', 'gravity', 'sound', 'shadow', 'time', 'plant'];
+export const PURE = ['fire', 'volt', 'frost', 'wind', 'water', 'metal', 'earth', 'gravity', 'sound', 'shadow', 'time', 'plant', 'poison'];
 // Two elements average out, so wind and metal together feel close to normal.
 export function moveOf(els) { const o = MV({}); if (els.length) for (const k in o) o[k] = Math.pow(els.reduce((p, e) => p * ELEMENTS[e].mv[k], 1), 1 / els.length); return o; }
 export function feelOf(els) { const m = moveOf(els), t = []; if (m.run > 1.07) t.push('faster on foot'); if (m.acc > 1.25) t.push('quick to start'); if (m.acc < 0.75) t.push('slow to start'); if (m.grav < 0.9) t.push('floats'); if (m.jump > 1.05) t.push('jumps higher'); if (m.slide < 0.6) t.push('slides'); if (m.grav > 1.12) t.push('heavy'); if (m.land > 1.4) t.push('lands hard'); return t.length ? t.slice(0, 3).join(', ') : 'evenly balanced'; }
@@ -231,6 +244,14 @@ export const SIG = {
     staff: ['Vine lash', 'Vines whip around you in a circle.'],
     hammer: ['Flytrap', 'A giant plant opens under the group and snaps shut.'],
     whip: ['Strangler', 'Vines tie them all together, tighten, and burst.'],
+  },
+  poison: {
+    fists: ['Venom sac', 'A sac of poison swells on them and bursts over everyone close.'],
+    daggers: ['Overdose', 'Every cut adds venom. Too much, and they burst.'],
+    katana: ['Acid cut', 'The cut leaves a line of acid burning in the street.'],
+    staff: ['Miasma', 'A toxic cloud follows you around for a while.'],
+    hammer: ['Geysers', 'Jets of poison burst from the ground under one enemy after another.'],
+    whip: ['Viper', 'A snake of venom strikes from enemy to enemy.'],
   },
   plasma: {
     fists:   ['Hand of the sun', 'Punches loose a slow ball of plasma that zaps everything it passes.'],

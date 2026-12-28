@@ -9,7 +9,7 @@ const LEAF = [0.07, 0.2, 0.05, 0], LEAFO = [0.5, 1, 0.3, 0.7], VOID = [0.004, 0.
 const foes = (p, r, f, skip) => { let n = 0, m = 0; for (const q of G.enemies.slice()) if (q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) { if (q.mite && ++m > 26) continue; f(q, n++); } return n; };
 const nearest = (p, r, n, skip) => G.enemies.filter((q) => q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad).sort((x, y) => x.pos.distanceToSquared(p) - y.pos.distanceToSquared(p) + (x.mite ? 40 : 0) - (y.mite ? 40 : 0)).slice(0, n);
 const floor = (p) => G.city.floor(p.x, p.z, p.y + 1) + 0.12, free = (q) => !q.boss && q.type !== 'core';
-export const COL2 = { gravity: HOT.grav, sound: HOT.sound, shadow: HOT.shade, time: HOT.time, plant: HOT.leaf };
+export const COL2 = { gravity: HOT.grav, sound: HOT.sound, shadow: HOT.shade, time: HOT.time, plant: HOT.leaf, poison: HOT.tox };
 export const isNew = (k) => k in COL2;
 // Drag someone toward a point.
 const pull = (e, o, k, dt, spin = 0) => { if (!free(e)) return; b.subVectors(o, e.pos); const x = b.x, z = b.z; b.multiplyScalar(k); b.x -= z * spin; b.z += x * spin; e.vel.lerp(b, Math.min(1, dt * 11)); e.state = 'hurt'; e.stun = Math.max(e.stun, 0.3); e.jug = 0.3; };
@@ -30,11 +30,12 @@ export const More = {
       case 'shadow': E.puff(p, v, 1.2 * s, 0.5, HOT.dark, 0.85, HOT.none, 1.6); if (Math.random() < 0.4) fx.spark(p, v, HOT.shade, 0.35, 0.07 * s, 1.5, 0.04); break;
       case 'time': fx.spark(p, v, HOT.time, 0.5, 0.075 * s, 3, 0.015); if (Math.random() < 0.3) fx.line(p, b.copy(p).add(rnd().multiplyScalar(0.5 * s)), 0.05, HOT.time, 1); break;
       case 'plant': E.leaves(p, 2, 4 * s, v); break;
+      case 'poison': E.puff(p, v, 1.1 * s, 0.7, HOT.toxd, 0.42, HOT.none, 1.8); fx.spark(p, v, HOT.tox, 0.5, 0.1 * s, 1.2, 0.02, 18); break;
     }
   },
   // What each element leaves behind on whoever it touches.
   pay(k, q, D, o) {
-    if (!q.alive || q.hidden) return; const S = this.P.st, E = G.fx.el, T = 1 + 0.08 * S.te; switch (k) {
+    if (!q.alive || q.hidden || G.nm(q) < 0.8) return; const S = this.P.st, E = G.fx.el, T = 1 + 0.08 * S.te; switch (k) {
       case 'fire': q.burn = 2.6; q.burnD = S.dmg * 0.3 * T; break;
       case 'volt': for (const e of nearest(q.pos, 9, 2, q)) { E.arc(q.pos, e.pos, HOT.volt, { w: 0.12, life: 0.16, fork: 1 }); this.hurt(e, D * 0.3, { up: 3 }); } q.shock?.(0.5); break;
       case 'frost': q.freeze?.(0.8 * T); break;
@@ -47,10 +48,11 @@ export const More = {
       case 'shadow': this.after(0.32, () => { if (q.alive) { this.shade(q, D * 0.35); } }); break;
       case 'time': q.stasis?.(0.7 * T); break;
       case 'plant': this.root(q, 0.9 * T); this.heal(0.5); break;
+      case 'poison': this.venom(q, 3); break;
     }
   },
   heal(n) { const P = this.P; if (!P.dead) G.run.hp = Math.min(P.st.maxHp, G.run.hp + n); },
-  root(q, t) { if (q.boss) return; q.root = Math.max(q.root || 0, G.time + (q.tough ? q.tough(t) : t)); const y = q.floorY ?? floor(q.pos); G.fx.el.wrap(q, t, Math.min(y, q.pos.y)); },
+  root(q, t) { if (q.boss || G.nm(q) < 0.8) return; q.root = Math.max(q.root || 0, G.time + (q.tough ? q.tough(t) : t)); const y = q.floorY ?? floor(q.pos); G.fx.el.wrap(q, t, Math.min(y, q.pos.y)); },
   // A copy of her steps out of the dark, strikes once, and is gone.
   shade(q, D, k, o = {}) {
     const P = this.P, fx = G.fx, g = o.a ?? rand(6.28), r = 2 + q.rad, at = V(q.pos.x + Math.cos(g) * r, q.pos.y + 0.2, q.pos.z + Math.sin(g) * r); P.shadeAt(at); const dir = b.subVectors(q.pos, at).setY(0).normalize().clone(); fx.slash(at, dir, o.arc || ['h', 'h2', 'up', 'down'][(Math.random() * 4) | 0], 3.4, k ? this.colOf(k) : HOT.shade, 0.22, 0.34); for (let i = 0; i < 2; i++) fx.el.puff(at, rnd().multiplyScalar(3), 1.6, 0.55, HOT.dark, 0.85, HOT.none, 1.6); if (k) this.bit(k, q.pos, a.copy(dir).multiplyScalar(9), 1.2); this.hurt(q, D, { dir, knock: o.knock ?? 7, up: o.up ?? 4, heavy: o.heavy }); G.snd.play('cut', 0.75 + rand(0, 0.2));
@@ -70,6 +72,7 @@ export const More = {
 
   trick2(el, base, q, D, big, X) {
     const { P, S, T, R, fx, E, p, at, sd, N } = X, o0 = P.pos.clone();
+    if (el === 'poison') return this.trickP(base, q, D, X);
     switch (el + '.' + base) {
       // ---------- gravity
       case 'gravity.fists': this.well(p, 8.5 * R, 0.7, null, (o) => { foes(o, 5.5 * R, (e) => this.hurt(e, D * 1.35, { dir: b.subVectors(e.pos, o).normalize().clone(), knock: 34, up: 12, heavy: true })); G.snd.play('big', 0.7); G.shake = 0.45; }); break;
@@ -113,6 +116,17 @@ export const More = {
     }
   },
 
+  // Poison and what it does with each weapon.
+  trickP(base, q, D, X) {
+    const { P, S, T, R, fx, E, p, at, sd, N } = X; switch (base) {
+      case 'fists': { if (q.sac > G.time) break; q.sac = G.time + 0.6; this.zone({ t: 0.5, step: (z) => { const u = 1 - z.t / z.t0, s = 0.5 + 1.6 * u + 0.12 * Math.sin(u * 40); E.solid({ g: 'octa', p: q.pos.clone().addScaledVector(UP, 0.5), v: V(), w: V(), s: [s, s, s], c: [0.2, 0.34, 0.02, 0.3], o: [0.9, 1, 0.3, 1.8], once: true }); }, end: () => { const o = q.pos.clone(); this.cloud(o, 5 * R, 7); fx.ring(o, 5.5 * R, HOT.tox, 0.35); G.snd.play('squish', 0.6); G.snd.play('big', 1.2); foes(o, 5.4 * R, (e) => { this.hurt(e, D * 0.95, { dir: b.subVectors(e.pos, o).setY(0.2).normalize().clone(), knock: 20, up: 9, heavy: true }); this.venom(e, 4); }); } }); break; }
+      case 'daggers': for (const e of nearest(p, 6 * R, 1 + (N >> 1))) { this.venom(e, 3 + (N >> 1)); this.hurt(e, D * 0.35, { up: 2 }); if (e.ven >= 9 || e.mite) { e.ven = 0; const o = e.pos.clone(); this.cloud(o, 4 * R, 6); G.snd.play('squish', 0.8); foes(o, 4.4 * R, (x) => { this.hurt(x, D * (x === e ? 1.7 : 0.7), { up: 9, heavy: true, knock: 14 }); if (x !== e) this.venom(x, 3); }); } } break;
+      case 'katana': this.linger('poison', p, 5.5 * R, 3 + 0.2 * T, D * 0.75, sd); foes(p, 5.5 * R, (e) => { a.subVectors(e.pos, p); if (Math.abs(a.dot(at)) < 2.6) { this.hurt(e, D * 0.55, { dir: at, knock: 9, up: 4 }); this.venom(e, 3); } }); break;
+      case 'staff': { if (this.mias?.t > 0) { this.mias.t = 2.8; break; } const r = 6.5 * R; this.mias = this.zone({ t: 2.8, step: () => { for (let i = 0; i < 2; i++) { const g = rand(6.28), k = r * Math.sqrt(Math.random()); E.puff(a.set(P.pos.x + Math.cos(g) * k, P.pos.y + rand(-1, 1.2), P.pos.z + Math.sin(g) * k), b.set(-Math.sin(g) * 5, 0.4, Math.cos(g) * 5).addScaledVector(P.vel, 0.4), rand(1.3, 2.4), 0.7, HOT.toxd, 0.26, HOT.none, 1); } this.hoop(YO(P.pos, P.pos.y - 0.7), r, HOT.tox, 0.07, G.time * 2); }, every: 0.35, tick: () => foes(P.pos, r, (e) => { this.hurt(e, D * 0.16, { up: 1, knock: 1 }); this.venom(e, 1); }) }); break; }
+      case 'hammer': for (const [i, e] of nearest(p, 11 * R, 4 + N).entries()) this.after(i * 0.1, () => { if (!e.alive) return; const o = YO(e.pos, floor(e.pos)); for (let j = 0; j < 9; j++) { fx.spark(o, b.set(rand(-3, 3), rand(16, 34), rand(-3, 3)), HOT.tox, 0.8, 0.17, 0.6, 0.03, 34); if (j < 4) E.puff(o, b.set(rand(-1, 1), rand(6, 14), rand(-1, 1)), rand(1.4, 2.4), 0.8, HOT.toxd, 0.45, HOT.none, 1.4); } E.scar(o, 2.8, 0, 1.6, HOT.tox); foes(o, 3.2 * R, (x) => { this.hurt(x, D * 0.55, { up: 22, knock: 3 }); this.venom(x, 3); }); G.snd.play('squish', 0.55); }); break;
+      case 'whip': { let from = P.pup.hand.clone(); const seen = new Set(), n = 5 + N; const hop = (i) => { const e = i < n ? nearest(from, 14 * R, 8).find((x) => !seen.has(x)) : null; if (!e) return; seen.add(e); const A = from.clone(), Z = e.pos.clone(), s2 = V(Z.z - A.z, 0, A.x - Z.x).normalize(); this.zone({ t: 0.3, step: (z) => { const u = 1 - z.t / z.t0; let pv = null; for (let j = 0; j <= 9; j++) { const w = j / 9, t = clamp(u * 1.8 - 0.4 + w * 0.6, 0, 1), o = V().lerpVectors(A, Z, t).addScaledVector(s2, Math.sin(t * 12 + G.time * 10) * 0.6 * (1 - Math.abs(t * 2 - 1) * 0.3)); if (pv) fx.line(pv, o, 0.12 + 0.2 * w, HOT.tox, 0.95); pv = o; } fx.glow(pv, 0.8, HOT.tox, 0.9); } }); this.after(0.09, () => { if (e.alive) { this.hurt(e, D * 0.45, { up: 7, knock: 5 }); this.venom(e, 4); this.cloud(e.pos, 1.6, 2); } G.snd.play('bite'); G.snd.play('hit', 1.4); from = e.pos.clone(); hop(i + 1); }); }; hop(0); break; }
+    }
+  },
   // Fusions with a new element. The first element sets how it lands, the second is what it lands with.
   fuse2(el, q, D) {
     const P = this.P, S = P.st, [h, k] = ELEMENTS[el].of, R = 1 + 0.08 * S.te, fx = G.fx, E = fx.el, p = q.pos.clone(), col = this.colOf(k); G.snd.play('drive', 1.2);
@@ -121,6 +135,7 @@ export const More = {
       case 'sound': { const o = p.clone(), n = 4 + (S.te >> 2); for (let i = 0; i < n; i++) this.after(i * 0.21, () => { const last = i === n - 1; this.beat(o, (4 + i * 2.6) * R, D * (0.26 + 0.09 * i), i % 2 && !last ? -1 : 1, k, last ? 13 : 5); if (last || k === 'time' || k === 'shadow') foes(o, (4 + i * 2.6) * R, (e) => this.pay(k, e, D * (last ? 0.6 : 0.3), o)); if (last) { for (let j = 0; j < 14; j++) { const g = (j / 14) * 6.283; this.bit(k, V(o.x + Math.cos(g) * 5, o.y, o.z + Math.sin(g) * 5), V(Math.cos(g) * 20, 6, Math.sin(g) * 20), 1.6); } G.shake = 0.5; G.snd.play('big', 0.8); } }); break; }
       case 'shadow': { const L = nearest(p, 15 * R, 4 + (S.te >> 1)); if (!L.length) break; const n = Math.max(L.length, 4); for (let i = 0; i < n; i++) this.after(i * 0.08, () => { const e = L[i % L.length]; const t = e.alive ? e : nearest(p, 15, 1)[0]; if (t) { this.shade(t, D * 0.5, k, { a: i * 2.4 }); this.pay(k === 'shadow' ? 'fire' : k, t, D * 0.5, P.pos); } }); this.after(0.08 * n + 0.3, () => { for (const e of L) if (e.alive) { this.shade(e, D * 0.55, k, { heavy: true, knock: 30, up: 11 }); for (let i = 0; i < 4; i++) this.bit(k, e.pos.clone(), rnd().multiplyScalar(12), 1.4); } G.snd.play('big', 0.7); G.shake = 0.4; }); break; }
       case 'time': { const o = p.clone(), r = 9 * R, t = 1.15, y = floor(o); foes(o, r, (e) => e.stasis?.(t)); G.snd.play('gate', 0.45); this.zone({ t, step: (z) => this.clock(YO(o, y), r, 1 - z.t / z.t0), every: 0.13, tick: () => { const L = nearest(o, r, 12); for (let i = 0; i < 2; i++) { const e = L[(Math.random() * L.length) | 0]; if (!e) return; const from = e.pos.clone().add(V(rand(-3, 3), rand(3, 6), rand(-3, 3))); for (let j = 0; j < 3; j++) this.bit(k, V().lerpVectors(from, e.pos, j / 3), b.subVectors(e.pos, from).multiplyScalar(3).clone(), 1.2); this.hurt(e, D * 0.26, {}); } G.snd.play('tick', 1.3); }, end: () => { this.after(0.03, () => { fx.ring(o, r * 1.1, HOT.time, 0.4); fx.ring(o, r * 0.7, col, 0.3); for (let j = 0; j < 14; j++) { const g = (j / 14) * 6.283; this.bit(k, V(o.x + Math.cos(g) * 3, o.y, o.z + Math.sin(g) * 3), V(Math.cos(g) * 24, 8, Math.sin(g) * 24), 1.7); } foes(o, r, (e) => { this.hurt(e, D * 0.7, { dir: b.subVectors(e.pos, o).setY(0).normalize().clone(), knock: 24, up: 11, heavy: true }); this.pay(k, e, D * 0.5, o); }); G.snd.play('big', 0.6); G.shake = 0.6; }); } }); break; }
+      case 'poison': { const sick = new Set(), infect = (e, g) => { if (!e.alive || sick.has(e)) return; sick.add(e); this.venom(e, 3); this.pay(k, e, D * 0.5, p); this.cloud(e.pos, 2.2, 3); for (let j = 0; j < 3; j++) this.bit(k, e.pos.clone(), rnd().multiplyScalar(9), 1.2); this.hurt(e, D * 0.4, { up: 4 }); G.snd.play('squish', 0.9 + g * 0.1); this.after(0.3, () => { const L = nearest(e.pos, 9 * R, 9).filter((x) => !sick.has(x)).slice(0, 2); for (const x of L) { for (let j = 0; j < 4; j++) { c.lerpVectors(e.pos, x.pos, j / 4); this.bit(j % 2 ? k : 'poison', c.clone(), rnd().multiplyScalar(2), 0.8); } if (g > 0) infect(x, g - 1); } if (e.alive) this.hurt(e, D * 0.35, { up: 7, heavy: true }); }); }; for (const e of nearest(p, 6, 2 + (S.te >> 2))) infect(e, 3); break; }
       case 'plant': { const grow = (L, n) => { for (const [i, e] of L.entries()) this.after(i * 0.03, () => { if (!e.alive) return; const y = floor(e.pos); this.root(e, 0.85); for (let j = 0; j < 2; j++) { const g = rand(6.28); E.vine([V(e.pos.x + Math.cos(g) * 1.6, y - 0.2, e.pos.z + Math.sin(g) * 1.6), V(e.pos.x + Math.cos(g + 1) * 1.3, y + 1.4, e.pos.z + Math.sin(g + 1) * 1.3), V(e.pos.x, e.pos.y + e.h + 0.6, e.pos.z)], 1); } this.hurt(e, D * 0.3, { up: 0, knock: 0 }); this.zone({ t: 0.62, step: (z) => { fx.glow(YO(e.pos, e.pos.y + e.h + 0.7), 0.25 + 0.5 * (1 - z.t / z.t0), col, 0.55); }, end: () => { const o = YO(e.pos, e.pos.y + 0.6); this.flower(o, 2.8 * R, k); for (let j = 0; j < 4; j++) this.bit(k, o.clone(), rnd().multiplyScalar(13), 1.5); E.leaves(o, 5, 10); G.snd.play('squish', 1.2); const next = []; foes(o, 4 * R, (x) => { this.hurt(x, D * 0.6, { up: 8 }); this.pay(k, x, D * 0.5, o); if (x !== e) next.push(x); }); this.heal(0.4); if (n > 0) grow(nearest(o, 9 * R, 3, e).filter((x) => !(x.root > G.time)).slice(0, 2), n - 1); } }); }); }; grow(nearest(p, 8.5 * R, 5 + (S.te >> 1)), 1); G.snd.play('vine'); break; }
     }
   },

@@ -4,6 +4,7 @@ import { C } from './fx.js';
 import { HOT, ROCK, ROCKO, STEEL, STEELO, LAVA, LAVAO } from './elem.js';
 import { ELEMENTS, SIG } from './arms.js';
 import { More, COL2, isNew } from './tricks2.js';
+import { Forms } from './tricks3.js';
 
 const a = V(), b = V(), c = V(), UP = V(0, 1, 0), YO = (p, y) => p.clone().setY(y);
 const COL = { fire: HOT.fire, volt: HOT.volt, frost: HOT.frost, plasma: HOT.pink, steam: HOT.steam, glass: HOT.glass, wind: HOT.wind, water: HOT.water, metal: HOT.steel, earth: HOT.earth, ...COL2 };
@@ -17,7 +18,7 @@ export class Tricks {
   // One wound from a trick. Never sets off another trick, so nothing runs away.
   hurt(q, d, o = {}) { if (!q.alive || q.hidden) return; q.damage(d, { dir: o.dir || UP, knock: o.knock ?? 4, up: o.up ?? 3, special: true, heavy: o.heavy }); const P = this.P; P.comboT = 2.6; }
   boom(p, r, d, el, up = 12) { const fx = G.fx, S = this.P.st; fx.light(p, COL[el], 8, r * 3, 0.4); fx.ring(p, r, COL[el], 0.35); fx.el.hit(S, p, UP, true); foes(p, r, (q) => this.hurt(q, d, { dir: b.subVectors(q.pos, p).setY(0.2).normalize().clone(), knock: 20, up, heavy: true })); G.shake = Math.max(G.shake, 0.3); G.snd.play('big', rand(1, 1.3)); }
-  zone(z) { z.t0 = z.t; z.n = 0; if (this.zones.length > 14) this.zones.shift(); this.zones.push(z); return z; }
+  zone(z) { z.t0 = z.t; z.n = 0; if (this.zones.length > 44) this.zones.shift(); if (z.field) { const F = this.zones.filter((x) => x.field); if (F.length > (G.low ? 6 : 10)) F[0].t = 0; } this.zones.push(z); return z; }
   dart(p, d, el, dmg, seek, sp = 48) { G.orbs.push({ mine: true, dart: true, tr: true, seek, pos: p.clone().addScaledVector(d, 0.8), vel: d.clone().normalize().multiplyScalar(sp), t: 0.9, dmg, col: COL[el], hit: new Set() }); }
   after(t, f) { this.P.delay(t, f); }
 
@@ -36,8 +37,8 @@ export class Tricks {
   // ---------- the big effect ----------
   trick(el, base, q, D, big) {
     if (q.mite) { if (G.time < (this.mT || 0)) return; this.mT = G.time + 0.09; }
-    if (!SIG[el]) { // a fused element: take turns with both parents, and add its own signature on the big ones
-      const [A, Z] = ELEMENTS[el].of; this.n++; this.trick(this.n & 1 ? A : Z, base, q, D * 0.85, big); if (G.time > this.fcd && (big || this.n % 2 === 0)) { this.fcd = G.time + 1.1; this.after(0.1, () => { const t = q.alive ? q : nearest(q.pos, 16, 1)[0]; if (t) this.fuse(el, t, D); }); } return;
+    const S0 = this.P.st; if (!SIG[el]) { // a fused element: take turns with both parents, and add its own signature on the big ones
+      const [A, Z] = ELEMENTS[el].of; this.n++; this.trick(this.n & 1 ? A : Z, base, q, D * 0.85, big); if (G.time > this.fcd && (big || this.n % 2 === 0)) { this.fcd = G.time + (S0.te >= 6 && S0.tw >= 6 ? 0.55 : 1.1); this.after(0.1, () => { const t = q.alive ? q : nearest(q.pos, 16, 1)[0]; if (t) this.fuse(el, t, D); }); } return;
     }
     if (el === 'wind' || el === 'water' || el === 'metal' || el === 'earth') D *= 1.18;
     const P = this.P, S = P.st, T = S.te, R = 1 + 0.1 * (T - 1) + 0.05 * S.tw, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0); if (at.lengthSq() < 0.01) at.copy(P.face); at.normalize(); const sd = V(at.z, 0, -at.x), N = T + (big ? 1 : 0); D *= 1 + 0.12 * (T - 1);
@@ -116,7 +117,7 @@ export class Tricks {
   }
 
   // The one thing only this pair of elements can do.
-  fuse(el, q, D) {
+  fuse(el, q, D) { G.found?.(el);
     const P = this.P, S = P.st, T = S.te, R = 1 + 0.09 * T, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0).normalize(), g0 = YO(p, floor(p)), rnd = (r, y = 0) => { const g = rand(6.28), s = Math.sqrt(Math.random()) * r; const o = V(p.x + Math.cos(g) * s, 0, p.z + Math.sin(g) * s); o.y = G.city.floor(o.x, o.z, p.y + 1) + 0.12 + y; return o; }; if (isNew(ELEMENTS[el].of[0])) { this.fuse2(el, q, D); return; } G.snd.play('drive', 1.2);
     switch (el) {
       case 'wildfire': { const o = g0.clone(); let tg = null; this.zone({ t: 3, step: (z, dt) => { if (!tg?.alive) tg = nearest(o, 26, 1)[0]; if (tg) { b.subVectors(tg.pos, o).setY(0); const l = b.length() || 1; o.addScaledVector(b, (Math.min(11, l * 3) * dt) / l); } o.y = floor(o); for (let k = 0; k < 2; k++) { const h = rand(0, 7), g = G.time * 13 + h; a.set(o.x + Math.cos(g) * (0.6 + h * 0.32), o.y + h, o.z + Math.sin(g) * (0.6 + h * 0.32)); E.puff(a, b.set(-Math.sin(g) * 9, 5, Math.cos(g) * 9), rand(0.8, 1.5), 0.42, HOT.char, 0.6, HOT.fire, 1.5); } if (Math.random() < 0.4) E.gust(YO(o, o.y + rand(0, 6)), rand(1.2, 3), HOT.fire, 0.8, 1); fx.lamp(o.clone().setY(o.y + 2), HOT.fire, 4, 16); foes(o, 5 * R, (e) => { if (free(e)) { b.subVectors(o, e.pos); e.vel.x += (b.x * 7 - b.z * 9) * dt * 3; e.vel.z += (b.z * 7 + b.x * 9) * dt * 3; e.vel.y = Math.max(e.vel.y, 5); e.state = 'hurt'; e.stun = 0.3; } }); }, every: 0.28, tick: () => foes(o, 4.4 * R, (e) => { e.burn = 1.6; e.burnD = S.dmg * 0.2; this.hurt(e, D * 0.3, { up: 5 }); }) }); break; }
@@ -161,6 +162,7 @@ export class Tricks {
           case 'shadow': E.puff(p, b.set(co * 11, rand(2, 6), si * 11), rand(1.8, 3.2), 0.65, HOT.dark, 0.85, HOT.none); if (i % 2) fx.spark(p, b.set(co * 18, rand(4, 12), si * 18), HOT.shade, 0.45, 0.1, 1.5, 0.04); break;
           case 'time': { const q2 = V(o.x + co * r * 0.86, p.y, o.z + si * r * 0.86); fx.line(q2, p, 0.16, HOT.time, 1); fx.spark(p, b.set(0, rand(3, 8), 0), HOT.time, 0.7, 0.09, 3, 0.02); break; }
           case 'plant': if (low && i % 2) E.thorn(YO(p, p.y - 0.3), a.set(co * 0.8, 1, si * 0.8), rand(1.8, 3) * (0.8 + 0.14 * lv), 1); else E.leaves(p, 2, 10, b.set(co * 9, 5, si * 9)); break;
+          case 'poison': E.puff(p, b.set(co * 10, rand(1, 5), si * 10), rand(1.6, 3), 0.9, HOT.toxd, 0.5, HOT.none, 1.8); fx.spark(p, b.set(co * 15, rand(5, 14), si * 15), HOT.tox, 0.6, 0.13, 1, 0.02, 24); break;
           default: E.arc(p, a.set(o.x + Math.cos(g + 0.55) * r, p.y + 0.4, o.z + Math.sin(g + 0.55) * r), i % 2 ? HOT.pink : HOT.neon, { w: 0.15, life: 0.14, fork: 1 });
         } }
       this.hoop(YO(o, y), r, col, 0.16 + 0.05 * lv, G.time * 5);
@@ -186,7 +188,7 @@ export class Tricks {
     const O = this.orbit; if (O) { O.t -= dt; O.q = (O.q || 0) - dt; const hit = O.q <= 0; if (hit) O.q = O.k === 'sun' ? 0.3 : 0.24; if (O.t <= 0) this.orbit = null; for (let i = 0; i < O.n; i++) { const g = G.time * (O.k === 'sun' ? 3.4 : 5) + (i / O.n) * 6.283, r = O.r * Math.min(1, O.t * 2); c.set(P.pos.x + Math.cos(g) * r, P.pos.y + 0.4 * Math.sin(g * 1.3 + i), P.pos.z + Math.sin(g) * r); if (O.k === 'sun') { fx.glow(c, 1.25, HOT.fire, 0.7); fx.glow(c, 0.6, C.white, 0.9); fx.lamp(c.clone(), HOT.pink, 1.6, 10); if (hit) for (const e of nearest(c, 7, 1)) { E.arc(c, e.pos, HOT.pink, { w: 0.13, life: 0.16, fork: 1 }); this.hurt(e, O.D, { up: 3 }); } } else { b.set(-Math.sin(g), 0.1, Math.cos(g)); a.copy(c).addScaledVector(b, 0.9); fx.line(c, a, 0.17, HOT.frost, 0.9); fx.line(c, a, 0.05, C.white, 1); if (hit) foes(c, 1.9, (e) => { e.chill = 1; this.hurt(e, O.D, { dir: b.clone(), knock: 8, up: 3 }); }); } } }
   }
 }
-Object.assign(Tricks.prototype, More);
+Object.assign(Tricks.prototype, More, Forms);
 // What a weapon does on its own at the end of a combo, element or not.
 export function trait(P, base, q, D) {
   const S = P.st, k = 1 + 0.12 * S.tw, col = P.color(), at = P.atk;

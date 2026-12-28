@@ -2,6 +2,7 @@
 import { THREE, V, G, clamp, rand } from './util.js';
 import { C } from './fx.js';
 import { LU, LIGHT } from './body.js';
+import { sign } from './enemies.js';
 
 const a = V(), b = V(), c = V(), UP = V(0, 1, 0), MAX = 820, SHOVE = ['dodging', 'dashing', 'slam', 'power', 'blitz', 'pull'];
 export class Mite {
@@ -27,7 +28,7 @@ export class Brood {
   constructor(p, hp, i) { this.brood = true; this.boss = true; this.type = 'brood'; this.pos = p.clone(); this.vel = V(); this.up = V(0, 1, 0); this.fw = V(0, 0, 1); this.r = 1.6; this.h = 1.7; this.rad = 2.5; this.alive = true; this.hp = this.max = hp; this.state = 'move'; this.t = 0; this.life = 0; this.stun = 0; this.threat = 0; this.prio = 0.42; this.burn = this.chill = 0; this.floorY = 0; this.gooC = [1, 0.35, 0.1, 0.4]; this.s = 5.2; this.ph = rand(6.28); this.bt = 1.4 + i * 0.7; this.cd = 2; this.hf = 0; this.flash = 0; this.T = { score: 2500 }; this.look = { out: [1, 0.3, 0.1, 1] }; this.sw = 0; }
   freeze() { this.chill = 1.5; } shock() { this.chill = 0.8; } stasis(t) { this.chill = Math.max(this.chill, t); }
   damage(d, o = {}) {
-    if (!this.alive) return; if (this.frail > G.time) d *= 1.25; this.hp -= d; this.hf = 1; G.stats.dmg += d; G.ui.num(this.pos, d, o.crit); this.vel.addScaledVector(o.dir || UP, Math.min(6, (o.knock || 0) * 0.12)); if (this.hp > 0) return;
+    if (!this.alive) return; const nm = G.nm(this); d *= nm; if (this.frail > G.time) d *= 1.25; this.hp -= d; this.hf = 1; G.stats.dmg += d; G.ui.num(this.pos, d, o.crit, nm > 1.1 ? 'weak' : nm < 0.9 ? 'res' : undefined); this.vel.addScaledVector(o.dir || UP, Math.min(6, (o.knock || 0) * 0.12)); if (this.hp > 0) return;
     this.alive = false; this.t = 0; this.threat = 0; if (this.wr) this.wr.t = 1; const f = G.fx, p = this.pos.clone(); f.light(p, C.orange, 9, 40, 0.6); f.ring(p, 20, C.white, 0.5); f.ring(p, 13, C.red, 0.6); f.burst(p, C.orange, 60, 34, { life: 0.9, size: 0.2, grav: 24 }); f.goo(p, this.gooC, 40, 28, o.dir, 0.8); f.el.scar(p, 9, 1, 3); G.snd.play('nova', 0.8); G.snd.play('ko', 0.6); G.shake = 1; G.slowmo(0.2, 0.6); G.stats.kills++; G.score(this.T.score); G.player.gain(0.25); G.inp.buzz(160, 1); G.swarm.orphan(this); G.stage?.onKill(this);
   }
   update(dt) {
@@ -40,7 +41,7 @@ export class Brood {
     this.cd -= dt; if (this.state === 'stomp') { this.threat = 0.8 - this.st; this.st += dt; if (this.st > 0.8) { this.state = 'move'; this.threat = 0; this.cd = 2.4; G.fx.ring(p, 9, C.red, 0.4); G.fx.el.dust(p, 7); G.shake = Math.max(G.shake, 0.5); G.snd.play('big', 0.6); if (hd < 8.5 && P.pos.y - p.y < 5.5) P.hurt(17 * (G.stage?.dk || 1), p, true); } } else { this.threat = 0; if (this.cd <= 0 && hd < 8 && a.y < 5) { this.state = 'stomp'; this.st = 0; this.wr = G.fx.warn(b.copy(p).setY(h + 0.2), 8.5, C.red, 0.8); G.snd.play('warn'); } }
     return true;
   }
-  draw() { if (!this.alive) return; const f = G.fx, u = clamp(this.hp / this.max, 0, 1), cam = G.cam.c, rt = a.set(1, 0, 0).applyQuaternion(cam.quaternion).clone(), o = V(this.pos.x, this.pos.y + 5.2, this.pos.z), W = 2.4; f.glow(b.copy(this.pos).addScaledVector(this.fw, -1.6).setY(this.pos.y + 2.2), 2.4 + 2 * this.sw, C.orange, 0.06 + 0.3 * this.sw); f.line(b.copy(o).addScaledVector(rt, -W), c.copy(o).addScaledVector(rt, W), 0.17, C.black || C.violet, 0.5); f.line(b, c.copy(b).addScaledVector(rt, W * 2 * u), 0.15, C.gold, 1); }
+  draw() { if (!this.alive) return; if (this.nat) sign(this, this.pos.distanceTo(G.player.pos)); const f = G.fx, u = clamp(this.hp / this.max, 0, 1), cam = G.cam.c, rt = a.set(1, 0, 0).applyQuaternion(cam.quaternion).clone(), o = V(this.pos.x, this.pos.y + 5.2, this.pos.z), W = 2.4; f.glow(b.copy(this.pos).addScaledVector(this.fw, -1.6).setY(this.pos.y + 2.2), 2.4 + 2 * this.sw, C.orange, 0.06 + 0.3 * this.sw); f.line(b.copy(o).addScaledVector(rt, -W), c.copy(o).addScaledVector(rt, W), 0.17, C.black || C.violet, 0.5); f.line(b, c.copy(b).addScaledVector(rt, W * 2 * u), 0.15, C.gold, 1); }
 }
 const hlen2 = (v) => Math.hypot(v.x, v.z);
 
