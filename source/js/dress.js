@@ -28,10 +28,11 @@ function one(B, base, k, y0, y1, r, lv, T, sd, S, share) {
 // Everything on every weapon she holds.
 export function dress(P, B) {
   const S = P.st, pu = P.pup, L = pu.bases; if (P.away || !L || !L.length || P.dead) return; const T = G.time, sc = pu.scale, els = S.els, el = S.el, [A, C2] = els.length > 1 ? els : [els[0], null], fade = P.boost?.hide ? 0 : 1; if (!fade) return;
+  const la = Math.min(6, S.lv[A] || S.te), lb = Math.min(6, S.lv[C2] || S.te);
   for (const o of L) {
     const y0 = o.y0, y1 = o.y1, r = o.r, md = el ? modeOf(el) : 0, sd = el ? seedOf(el) : 0;
-    if (A && !C2) one(B, o.m, A, y0, y1, r, S.te, T, sd, sc, 1);
-    else if (A) { const mid = y0 + (y1 - y0) * [0.5, 0.35, 0.65, 0.5, 0.42, 0.58][md]; if (md % 2) { one(B, o.m, A, y0, y1, r, S.te - 1, T, sd, sc, 0.6); one(B, o.m, C2, y0, y1, r + 0.03, S.te - 1, T * 0.93, sd + 2, sc, 0.6); } else { one(B, o.m, md < 3 ? A : C2, y0, mid, r, S.te, T, sd, sc, 0.7); one(B, o.m, md < 3 ? C2 : A, mid, y1, r, S.te, T, sd + 2, sc, 0.7); } }
+    if (A && !C2) one(B, o.m, A, y0, y1, r, S.te, T, sd, sc, 0.85);
+    else if (A) { const mid = y0 + (y1 - y0) * [0.5, 0.35, 0.65, 0.5, 0.42, 0.58][md]; if (md % 2) { one(B, o.m, A, y0, y1, r, Math.max(1, la - 1), T, sd, sc, 0.5); one(B, o.m, C2, y0, y1, r + 0.03, Math.max(1, lb - 1), T * 0.93, sd + 2, sc, 0.5); } else { one(B, o.m, md < 3 ? A : C2, y0, mid, r, md < 3 ? la : lb, T, sd, sc, 0.6); one(B, o.m, md < 3 ? C2 : A, mid, y1, r, md < 3 ? lb : la, T, sd + 2, sc, 0.6); } }
     // The weapon's own level: bright bands climb it, then fins, then a crown.
     const lv = S.tw, col = P.color(); if (lv > 1 && S.armed) for (let i = 0; i < Math.min(5, lv - 1); i++) { const u = (i + 1) / Math.min(6, lv), q = r + 0.035, y = y0 + (y1 - y0) * u * 0.8; let pv = null; for (let j = 0; j <= 8; j++) { const g = (j / 8) * 6.283; b.set(Math.cos(g) * q, y, Math.sin(g) * q).applyMatrix4(o.m); if (pv) G.fx.line(pv, b, 0.03 * sc, col, 0.5 + 0.4 * Math.sin(T * 5 - i)); pv = b.clone(); } }
   }

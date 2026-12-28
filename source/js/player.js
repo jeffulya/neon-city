@@ -339,7 +339,7 @@ export class Player extends Powers {
       const knock = fin || K === 'whip' || K === 'counter' ? 40 * S.knock : K === 'spike' ? 14 : 11 + hlen(t.vel) * 0.2; q.damage(dmg, { dir: q === t ? dir : b.subVectors(q.pos, this.pos).normalize(), knock, special: sp || fin, auto: this.auto, air: this.airS && !launch, up: launch ? 27 : K === 'spike' || (this.airS && fin) ? -72 : fin ? 10 : this.pos.y - q.floorY > 4 ? 5.5 : 3.5, heavy: big, crit });
       b.copy(q.pos).lerp(this.pos, 0.25); G.fx.burst(b, crit ? C.gold : col, big ? 20 : 9, big ? 26 : 17, { dir, bias: 0.6, life: 0.32, size: 0.13 }); G.fx.glow(b, big ? 4 : 2.5, col, 1); this.element(q, dmg); G.fx.el.hit(S, b, dir, big); if (q.pup) q.pup.poke(dir, big ? 0.75 : -0.42); G.fx.goo(b, q.gooC || q.look?.out || [1, 0.3, 0.2, 0], big ? 12 : 4, big ? 19 : 10, dir, big ? 0.36 : 0.22);
     }
-    blendHit(this, t, fin, S.dmg * m); if (S.el) remains(b, dir, S.el, big ? 4 + S.te : 1 + (S.te >> 1), big ? 1.3 : 0.9);
+    blendHit(this, t, fin, S.dmg * m); if (S.el) remains(b, dir, S.el, big ? 3 + Math.round(S.te * 0.7) : 1 + (S.te >> 2), big ? 1.3 : 0.9);
     if (K === 'spike' || (this.airS && fin && t.alive)) t.spiked = true; G.fx.light(b, col, big ? 8 : 4, big ? 22 : 14, big ? 0.42 : 0.22); this.pup.poke(this.atk, big ? 0.4 : 0.22);
     if (launch) this.launchUp = true; G.stop = Math.max(G.stop, big ? 0.13 : 0.062); G.shake = Math.max(G.shake, big ? 0.55 : 0.24); G.cam.punch(this.atk, big ? 0.85 : 0.32); if (big) { G.fovKick = -0.55; G.snd.play('snap'); G.fx.ring(b, 5, C.white, 0.22, this.atk.clone()); } if (K === 'spike' || (this.airS && fin)) { this.vel.y = 18; } G.snd.play(big ? 'big' : S.armed ? 'cut' : 'hit', 1 + this.ci * 0.05); G.inp.buzz(big ? 70 : 28, big ? 0.9 : 0.4); G.snd.heat = Math.min(1, G.snd.heat + 0.035);
     this.touch(); this.combo++; this.comboT = 2.6; this.maxCombo = Math.max(this.maxCombo, this.combo); this.hitN = (this.hitN || 0) + 1; this.addStyle(big ? 0.16 : 0.06, this.move.arc + (fin ? 'f' : '')); if (S.plant) this.tr.heal(0.22 * S.plant * list.length); this.gain(0.011 * list.length * (big ? 1.6 : 1));
@@ -436,8 +436,8 @@ export class Player extends Powers {
   trails(p, bp) {
     const S = this.st, F = G.fx.mt.trails, el = S.el, te = S.te, tw = S.tw, v = this.vel.length(), act = ['strike', 'swipe', 'power', 'zip', 'blitz', 'slam', 'dashing'].includes(this.state), go = act || v > 24, L = p.bases || [], w = 0.055 + 0.012 * tw + 0.011 * te, life = (0.15 + 0.022 * tw + 0.026 * te) * (act ? 0.75 : 1.15), k = act ? 0.75 : clamp((v - 22) / 18, 0, 0.75); if (!go || this.dead) return;
     if (L[0]) F.feed(0, L[0].tip, el, w, life, k); if (L[1]) F.feed(1, L[1].tip, el, w, life, k); else if (tw >= 3 && L[0]) F.feed(1, a.set(0, L[0].y0, 0).applyMatrix4(L[0].m), el, w * 0.7, life * 0.8, k * 0.8);
-    if (act && this.state !== 'dashing' && this.state !== 'zip') return; if (el && te >= 2) F.feed(2, p.footR, el, w * 0.75, life, k * 0.8); if (el && te >= 3) F.feed(3, p.footL, el, w * 0.75, life, k * 0.8); if (el && te >= 4) F.feed(4, p.chest, el, w * 1.3, life * 1.2, k * 0.5);
-    if (el && te >= 5) for (let i = 0; i < te - 4; i++) { const g = G.time * 9 + i * 3.1416; a.copy(this.vel).normalize(); b.crossVectors(a, UP); if (b.lengthSq() < 0.05) b.set(1, 0, 0); b.normalize(); c.crossVectors(b, a); d.copy(bp).addScaledVector(b, Math.cos(g) * 1.5).addScaledVector(c, Math.sin(g) * 1.5); F.feed(5 + i, d, S.els[i % S.els.length], w * 0.8, life * 1.3, k * 0.8); }
+    if (act && this.state !== 'dashing' && this.state !== 'zip') return; if (el && te >= 2) F.feed(2, p.footR, el, w * 0.75, life, k * 0.8); if (el && te >= 3) F.feed(3, p.footL, el, w * 0.75, life, k * 0.8); if (el && te >= 4) F.feed(4, p.chest, el, w * 1.1, life, k * 0.38);
+    if (el && te >= 6) for (let i = 0; i < 2; i++) { const g = G.time * 6 + i * 3.1416; a.copy(this.vel).normalize(); b.crossVectors(a, UP); if (b.lengthSq() < 0.05) b.set(1, 0, 0); b.normalize(); c.crossVectors(b, a); d.copy(bp).addScaledVector(b, Math.cos(g) * 1.35).addScaledVector(c, Math.sin(g) * 1.35); F.feed(5 + i, d, S.els[i % S.els.length], w * 0.7, life, k * 0.6); }
   }
   draw(B, dt) {
     const p = this.pup, bp = this.body(w), dr = this.driveT > 0 && !this.asc, col = dr ? C.gold : C.hero; p.look.out = dr ? GOLD : BLUE; p.look.glow = dr ? GLG : GLB; SKIN(this, p, dt); if (this.hurtT > -0.47 && this.hurtT < 0.2) p.flash = 0.35 + 0.35 * Math.sin(G.real * 40);
@@ -455,7 +455,7 @@ export class Player extends Powers {
   }
 }
 // A mastered element turns Overdrive into something of its own.
-const S6 = (S) => (S.te >= 6 && S.el ? S.els.map((k) => MASTER[k][0]).join(' and ') : '');
+const S6 = (S) => S.masters.map((k) => MASTER[k][0]).join(' and ');
 const EC = { gravity: C.grav, sound: C.sound, shadow: C.shade, time: C.time, plant: C.leaf, poison: C.tox, wind: C.wind, water: C.water, metal: C.steel, earth: C.earth, fire: C.fire, volt: C.volt, frost: C.frost, plasma: C.plasma, steam: C.steam, glass: C.glass };
 const VOLT0 = HOT.volt.toArray();
 const BLUE = rgb(0x38c8ff, 0.9), GOLD = rgb(0xffb93f, 1.4), GLB = rgb(0x3fe4ff), GLG = rgb(0xffc23f);

@@ -42,7 +42,7 @@ export class Tricks {
       const [A, Z] = ELEMENTS[el].of; this.n++; this.trick(this.n & 1 ? A : Z, base, q, D * 0.85, big); if (G.time > this.fcd && (big || this.n % 2 === 0)) { this.fcd = G.time + (S0.te >= 6 && S0.tw >= 6 ? 0.55 : 1.1); this.after(0.1, () => { const t = q.alive ? q : nearest(q.pos, 16, 1)[0]; if (t) this.fuse(el, t, D); }); } return;
     }
     if (el === 'wind' || el === 'water' || el === 'metal' || el === 'earth') D *= 1.18;
-    const P = this.P, S = P.st, T = S.te, R = 1 + 0.1 * (T - 1) + 0.05 * S.tw, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0); if (at.lengthSq() < 0.01) at.copy(P.face); at.normalize(); const sd = V(at.z, 0, -at.x), N = T + (big ? 1 : 0); D *= 1 + 0.12 * (T - 1);
+    const P = this.P, S = P.st, T = S.lv?.[el] || S.te, R = 1 + 0.1 * (T - 1) + 0.05 * S.tw, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0); if (at.lengthSq() < 0.01) at.copy(P.face); at.normalize(); const sd = V(at.z, 0, -at.x), N = T + (big ? 1 : 0); D *= 1 + 0.12 * (T - 1);
     if (base === 'lance') { this.trickL(el, q, D, big, { P, S, T, R, fx, E, p, at, sd, N }); return; }
     if (isNew(el)) { this.trick2(el, base, q, D, big, { P, S, T, R, fx, E, p, at, sd, N }); return; }
     switch (el + '.' + base) {
