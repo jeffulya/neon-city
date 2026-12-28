@@ -15,7 +15,7 @@ function tower(K, bev) {
 }
 
 export function uniforms(city) {
-  const T = city.theme, c = (h) => ({ value: new THREE.Color(h) }); return city.U = { uTime: { value: 0 }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uW: { value: city.W }, uFar: { value: 1 / 480 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor), ...LU };
+  const T = city.theme, c = (h) => ({ value: new THREE.Color(h) }); return city.U = { uTime: { value: 0 }, uDawn: { value: 0 }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) }, uWaveC: { value: new THREE.Color(1, 1, 1) }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uW: { value: city.W }, uFar: { value: 1 / 480 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor), ...LU };
 }
 
 export function drawCity(city) {
@@ -110,17 +110,17 @@ export function drawCity(city) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 20), new THREE.ShaderMaterial({
     uniforms: U, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `precision highp float;varying vec3 vD;uniform vec3 uTop,uHor,uSun,uFog;uniform float uDay,uTime;${HASH}
-      void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 md=normalize(vec3(.55,.34,-.75));float a=acos(clamp(dot(d,md),-1.,1.));
+    fragmentShader: `precision highp float;varying vec3 vD;uniform vec3 uTop,uHor,uSun,uFog;uniform float uDay,uTime,uDawn;${HASH}
+      void main(){vec3 d=normalize(vD);float y=max(d.y,0.);float up=step(.12,uDawn),mv=mix(1.-smoothstep(0.,.11,uDawn),smoothstep(.12,.3,uDawn),up);vec3 md=normalize(vec3(.55,mix(.34,mix(-.10,.17,smoothstep(.1,1.,uDawn)),up),-.75));float a=acos(clamp(dot(d,md),-1.,1.));
         vec3 c=mix(uHor,uTop,pow(clamp(y*1.5,0.,1.),.5));c=mix(mix(uFog,uHor,.4),c,smoothstep(-.03,.2,d.y));
         vec2 q=d.xz/(d.y+.22)*1.5+uTime*.004;float cl=n2(q)*.5+n2(q*2.1+3.)*.28+n2(q*4.3)*.14+n2(q*9.)*.08;cl=smoothstep(.42,.86,cl)*smoothstep(.02,.22,d.y);
         vec2 sp=vec2(atan(d.z,d.x)*70.,d.y*70.);vec2 sf=fract(sp)-.5;float h=h2(floor(sp));float st=smoothstep(.22,.0,length(sf+(vec2(h,fract(h*57.))-.5)*.5))*step(.93,h);c+=st*(.5+1.5*fract(h*91.))*(1.-uDay)*smoothstep(.12,.5,d.y)*(1.-cl);
-        float R=uDay>.5?.05:.105;float disc=smoothstep(R+.002,R-.002,a);float cr=.8+.2*n2(d.xy*34.)-.16*smoothstep(.4,.7,n2(d.yz*15.+4.));c=mix(c,uSun*mix(cr*1.15,4.,uDay),disc);c+=uSun*(.34*exp(-a*7.)+.12*exp(-a*2.2));
+        float R=up>.5?.085:uDay>.5?.05:.105;float disc=smoothstep(R+.002,R-.002,a);float cr=.8+.2*n2(d.xy*34.)-.16*smoothstep(.4,.7,n2(d.yz*15.+4.));disc*=mv*mix(1.,smoothstep(-.015,.02,d.y),up);c=mix(c,uSun*mix(cr*1.15,4.,max(uDay,up)),disc);c+=uSun*(.34*exp(-a*7.)+.12*exp(-a*2.2))*mv*(1.+.5*up);
         c=mix(c,mix(uHor*1.1,uSun*(.32+.55*uDay),.25+.7*exp(-a*2.4)),cl*mix(.55,.8,uDay));
         gl_FragColor=vec4(c,1.);}`,
   })); sky.frustumCulled = false; sky.renderOrder = 10; grp.add(sky);
 
-  city.cars = makeCars(U); grp.add(city.cars.mesh); if (city.rain) grp.add(makeRain(U));
+  city.cars = makeCars(U); grp.add(city.cars.mesh); if (city.rain) grp.add(city.rainM = makeRain(U));
 }
 
 // Real traffic close to you: rounded cars that catch the light, with lamps that sweep the road.

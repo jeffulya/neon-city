@@ -47,7 +47,7 @@ function sprout(el, k, o, n, size, life) {
   }
 }
 export function footing(P, dt) {
-  const S = P.st, el = S.el, te = S.te, pr = G.fx.prints; if (!el || te < 2 || P.dead) return; const wall = P.state === 'wall', low = !wall && (P.state === 'ground' || (['strike', 'swipe', 'power'].includes(P.state) && !P.airS && P.low)), els = S.els, F = (P.ft ||= { d: 0, s: 1, still: 0, air: true, sp: 0 }); if (!wall && !low) { F.air = true; if (F.stay) { F.stay.hold = false; F.stay = null; } F.still = 0; F.vy = P.vel.y; return; }
+  const S = P.st, el = S.el, te = S.te, pr = G.fx.prints; if (!el || te < 2 || P.dead || P.quiet) return; const wall = P.state === 'wall', low = !wall && (P.state === 'ground' || (['strike', 'swipe', 'power'].includes(P.state) && !P.airS && P.low)), els = S.els, F = (P.ft ||= { d: 0, s: 1, still: 0, air: true, sp: 0 }); if (!wall && !low) { F.air = true; if (F.stay) { F.stay.hold = false; F.stay = null; } F.still = 0; F.vy = P.vel.y; return; }
   const n = wall ? P.wn : UP, sp = P.vel.length(), y = wall ? 0 : G.city.floor(P.pos.x, P.pos.z, P.pos.y), base = e.copy(P.pos); if (wall) base.addScaledVector(P.wn, -P.r); else base.y = y; const u = ((te - 1) / 5) ** 1.5, grow = (o, r, m, sz, life) => { for (let i = 0; i < m; i++) { const k = els[(Math.random() * els.length) | 0]; a.copy(rnd()); a.addScaledVector(n, -a.dot(n)).normalize().multiplyScalar(r * Math.sqrt(rand(0.1, 1))); d.copy(o).add(a); sprout(el, k, d.clone(), n.clone(), sz, life); } };
   if (F.air) { F.air = false; const v = clamp(Math.abs(F.vy || 0) / 40, 0.15, 1), r = (0.7 + 1.9 * u) * (0.5 + v); pr.put(base, n, el, r, 1 + 1.2 * u); if (te >= 3) grow(base.clone(), r * 0.8, Math.round((2 + 6.5 * u) * v + 1), 0.45 + 0.55 * u, 0.9 + 0.6 * u); F.d = 0; }
   if (sp > 4) { // running: a thin trail, one step at a time
@@ -60,7 +60,7 @@ export function footing(P, dt) {
 // ---------- what circles her ----------
 const COUNT = [0, 0, 1, 2, 3, 5, 7];
 export function halo(P, B, bp, dt) {
-  const S = P.st, el = S.el, te = S.te; if (!el || P.dead) return; const els = S.els, T = G.time, E = G.fx.el, fx = G.fx, two = els.length > 1, bd = bodyOfEl(el), n = Math.ceil(COUNT[Math.min(6, te)] * (G.low ? 0.7 : 1)), sc = P.pup.scale, spd = clamp(P.vel.length() / 40, 0, 1), up = b.set(0, 1, 0), pts = [], u = (te - 1) / 5; void up;
+  const S = P.st, el = S.el, te = S.te; if (!el || P.dead || P.quiet) return; const els = S.els, T = G.time, E = G.fx.el, fx = G.fx, two = els.length > 1, bd = bodyOfEl(el), n = Math.ceil(COUNT[Math.min(6, te)] * (G.low ? 0.7 : 1)), sc = P.pup.scale, spd = clamp(P.vel.length() / 40, 0, 1), up = b.set(0, 1, 0), pts = [], u = (te - 1) / 5; void up;
   // level 1: a stray bit now and then
   if (te >= 1 && Math.random() < dt * (0.8 + 0.7 * te)) { const k = els[(Math.random() * els.length) | 0]; sprout(el, k === 'plant' || k === 'metal' || k === 'frost' || k === 'shadow' || k === 'earth' ? 'time' : k, a.copy(bp).add(rnd().multiplyScalar(0.8)).clone(), UP.clone(), 0.5, 0.7); }
   const lag = c.copy(P.vel).multiplyScalar(-0.022 * (1 + spd));
