@@ -37,7 +37,7 @@ export const KIND = {
   calm: ['Just swing', 'No clock and no enemies. Find the lost lights if you like.'],
   swarm: ['Survive the swarm', 'Kill the mothers or it keeps growing.'],
   clear: ['Knock out everyone', 'Finish fast for a better reward.'],
-  chase: ['Run them down', 'They tire after every burst of speed. Dash to close the gap.'],
+  chase: ['Run them down', 'They split up and slip away once. Pick one and stay on it.'],
   collect: ['Search the city', 'Shards line the rails, walls and rooftops.'],
   escape: ['Do not stop', 'Swing through every gate. It is right behind you.'],
   boss: ['Boss fight', 'Watch for the red warnings, and dodge at the last moment.'],
@@ -62,7 +62,7 @@ export class Stage {
     G.maxAtk = 2 + Math.min(5, Math.floor(idx / 2)); G.aggro = 0.95 + Math.min(1.3, idx * 0.085); G.nextAtk = 3.5; this.caught = 0; this.got = 0; this.relics = 0; this.pT = 11;
   }
   start() {
-    const p = this.p, P = G.player; if (p.kind === 'race') return this.raceStart(); if (p.kind === 'calm') return this.calmStart(); if (p.kind === 'chase') for (let i = 0; i < p.targets; i++) { const e = this.add('courier', this.around(45 + i * 12, 70 + i * 12)); e.target = true; }
+    const p = this.p, P = G.player; if (p.kind === 'race') return this.raceStart(); if (p.kind === 'calm') return this.calmStart(); if (p.kind === 'chase') this.scatterCouriers(p.targets);
     if (p.kind === 'boss') { const at = V(P.pos.x + P.face.x * 45, 0, P.pos.z + P.face.z * 45), k = (1.35 + (this.i - 4) * 0.2) * 1.04 ** Math.max(0, this.i - 13); if (p.boss === 'rival') { this.boss = new Rival(G.city.spot(at.x, at.z, V()).setY(30), this.i < 5 ? (G.diff.heal ? 1.1 : 1.35) : (1.2 + this.i * 0.26) * 1.04 ** Math.max(0, this.i - 13)); G.enemies.push(this.boss); } else { this.boss = spawn(p.boss, at, k); G.big.push(this.boss); } G.snd.play('boss'); }
     if (p.kind === 'escape') { this.route(); this.hunter = new Serpent(V(P.pos.x - P.face.x * 55, 26, P.pos.z - P.face.z * 55), 1 + this.i * 0.05, true); G.big.push(this.hunter); G.snd.play('boss'); }
     if (p.boss) for (const e of G.enemies) if (e.boss) e.nat = this.nats[0];
@@ -112,6 +112,15 @@ export class Stage {
   // Which way the course goes after ring i: -1 left, 0 straight on, 1 right.
   turnAt(i) { const g = this.gates, p = g[i - 1] || this.start0 || G.player.pos, q = g[i], n = g[i + 1]; if (!q || !n) return 0; const ax = q.x - p.x, az = q.z - p.z, bx = n.x - q.x, bz = n.z - q.z, c = (ax * bz - az * bx) / ((Math.hypot(ax, az) || 1) * (Math.hypot(bx, bz) || 1)); return c > 0.5 ? 1 : c < -0.5 ? -1 : 0; }
   around(min, max) { const P = G.player, f = hlen(P.vel) > 5 ? Math.atan2(P.vel.x, P.vel.z) : G.cam.yaw; for (let i = 0; i < 14; i++) { const q = f + rand(-1.3, 1.3) * (i > 6 ? 2.4 : 1), r = rand(min, max), x = P.pos.x + Math.sin(q) * r, z = P.pos.z + Math.cos(q) * r; const y = G.city.floor(x, z); if (y > P.pos.y + 32 && i < 12) continue; return V(x, y + 2, z); } return G.city.spot(P.pos.x, P.pos.z, V()); }
+  // Couriers start a couple of blocks out, fanned around you, each with its own way to run.
+  scatterCouriers(n) {
+    const P = G.player.pos, ct = G.city, f = G.cam.yaw, side = Math.random() < 0.5 ? 1 : -1, fan = n < 3 ? [0.55, -0.75] : [0.5, -0.65, 1.5, -1.7], used = new Set();
+    for (let i = 0; i < n; i++) {
+      const h = f + side * fan[i % fan.length] + rand(-0.15, 0.15), D = 104 + (i % 2) * 14, wx = P.x + Math.sin(h) * D, wz = P.z + Math.cos(h) * D, I = Math.round((wx + ct.half) / PITCH), J = Math.round((wz + ct.half) / PITCH); let at = null, bs = 1e9;
+      for (let u = -2; u <= 2; u += 0.5) for (let w = -2; w <= 2; w += 0.5) { if (u % 1 && w % 1) continue; const x = ct.cx(I) + u * PITCH, z = ct.cx(J) + w * PITCH, d = Math.hypot(x - P.x, z - P.z), k = `${I + u},${J + w}`; if (d < 90 || d > 132 || used.has(k)) continue; const s = Math.hypot(x - wx, z - wz); if (s < bs) { bs = s; at = [x, z, k]; } }
+      at ||= [wx, wz, '']; used.add(at[2]); const e = this.add('courier', V(at[0], ct.floor(at[0], at[1]) + 2, at[1])); e.target = true; e.lane = Math.atan2(at[0] - P.x, at[1] - P.z) + side * (i % 2 ? -0.7 : 0.7);
+    }
+  }
   // What a new enemy is made of, if anything.
   roll(sh = share(this.si)) { const L = this.nats; return L.length && Math.random() < sh ? pick(L) : undefined; }
   hatch(at, i) { const k = (1 + (this.k - 1) * 0.6) * G.diff.hp; const e = new Brood(at, 620 * k, i); e.nat = this.nats.length ? this.nats[i % this.nats.length] : undefined; G.enemies.push(e); G.fx.line(at, a.copy(at).setY(at.y + 80), 1, C.orange, 1); return e; }
@@ -140,7 +149,7 @@ export class Stage {
     if (P.pos.distanceTo(cur) < 14.5) { this.gi++; G.snd.play('gate', 1 + (this.gi % 8) * 0.07); G.fx.ring(cur, 14, C.green, 0.5, a.copy(P.vel).normalize().clone()); const s = P.vel.length(); if (s > 5) P.vel.multiplyScalar(Math.min(1.25, (s + 10) / s)); P.touch(); P.gain(0.03); G.fovKick = 1; G.score(150); if (this.gi >= g.length) { if (this.p.kind === 'race') this.raceEnd(); else if (this.p.kind === 'free') { this.gi = 0; this.route(true); } else { this.road?.removeFromParent(); this.finish(); } } }
   }
   onKill(e) {
-    if (e.type === 'courier') { this.caught++; G.ui.pop(`Caught ${this.caught} of ${this.p.targets}`, 'gold'); G.run.hp = Math.min(G.player.st.maxHp, G.run.hp + 8); return; } if (e === this.boss) { this.bossDown(e); return; } if (this.done || this.p.kind === 'free') return;
+    if (e.type === 'courier') { this.caught++; for (const q of G.enemies) if (q !== e && q.alive && q.type === 'courier' && q.pos.distanceTo(G.player.pos) < 130) { q.spook = G.time + 3.5; q.node = null; } G.ui.pop(`Caught ${this.caught} of ${this.p.targets}`, 'gold'); G.run.hp = Math.min(G.player.st.maxHp, G.run.hp + 8); return; } if (e === this.boss) { this.bossDown(e); return; } if (this.done || this.p.kind === 'free') return;
     this.kills++; if (e.brood) { if (this.p.kind !== 'swarm') this.kills--; else this.bk = (this.bk || 0) + 1; return; } if (e.mite && this.p.kind !== 'swarm') { this.kills--; return; } if (e.mite) { if (this.kills % 75 === 40 && G.pups.length < 3) this.pT = Math.min(this.pT, 0.01); return; } if (this.p.kind === 'swarm') this.kills--; if ((this.kills % 9 === 4 || e.type === 'brute') && G.pups.length < 3 && !e.elite) this.pT = Math.min(this.pT, 0.01); if (this.p.kind === 'clear' && this.kills === this.p.quota) G.slowmo(0.2, 0.9); if (e.elite) { G.pickups.push({ pos: e.pos.clone(), t: 0 }); }
   }
   bossDown(e) { if (e === this.roam) { G.slowmo(0.2, 0.9); G.ui.pop(`${e.name} is down`, 'gold'); G.score(4000); G.run.hp = Math.min(G.player.st.maxHp, G.run.hp + 40); G.pickups.push({ pos: e.pos.clone().setY(Math.max(3, e.pos.y)), t: 0 }); return; } G.slowmo(0.15, 1.6); this.finish(2.6); }
