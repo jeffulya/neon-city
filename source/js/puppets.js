@@ -146,6 +146,9 @@ Object.assign(AIR, { dual: [M(as, bs, { arc: 'h' }), M(mirror(as), mirror(bs), {
 export const AIRFIN = M(ad, bd, { arc: 'down', flip: 1 });
 export const FINISH = { fists: M(kickA, kickB, { arc: 'h', spin: 1 }), blade: M(slA, slB, { arc: 'h', spin: 1.0 }) };
 Object.assign(FINISH, { dual: M(xA, xB, { arc: 'h', spin: 1 }), pole: M(slA, slB, { arc: 'h', spin: 2 }), heavy: M(chA, chB, { arc: 'down', flip: 1 }), lash: M(slA, slB, { arc: 'h', spin: 2 }) });
+Object.assign(MOVES, { thrust: [M(thA, thB, { arc: 'jab' }), M(gB, thB, { arc: 'jab' }), M(slA, slB, { arc: 'h' }), M(thA, thB, { arc: 'jab', spin: 1 }), M(gA, gB, { arc: 'up' }), M(thA, thB, { arc: 'jab' }), M(chA, thB, { arc: 'jab', flip: 1 }), M(thA, thB, { arc: 'jab', spin: 2 })], prong: [M(thA, thB, { arc: 'jab' }), M(mirror(thA), mirror(thB), { arc: 'jab' }), M(xA, xB, { arc: 'h' }), M(thA, thB, { arc: 'jab', spin: 1 }), M(mirror(upA), mirror(upB), { arc: 'up' }), M(kickA, kickB, { arc: 'h2', spin: 1 }), M(mirror(thA), mirror(thB), { arc: 'jab', spin: -1 })] });
+Object.assign(AIR, { thrust: [M(ap, bp, { arc: 'jab' }), M(as, bs, { arc: 'h', spin: 1 }), M(ap, bp, { arc: 'jab', tw: 1 }), M(ap, bp, { arc: 'jab', spin: 1 })], prong: [M(ap, bp, { arc: 'jab' }), M(mirror(ap), mirror(bp), { arc: 'jab' }), M(aw, bw, { arc: 'h', spin: 1 }), M(ap, bp, { arc: 'jab', tw: 1 }), M(mirror(as), mirror(bs), { arc: 'h2', tw: 1 })] });
+Object.assign(FINISH, { thrust: M(thA, { ...thB, rp: 0.8 }, { arc: 'jab', spin: 1 }), prong: M(xA, xB, { arc: 'jab', spin: 1 }) });
 export const LAUNCH = M(upA, upB, { arc: 'up' });
 export const SPIKE = M(chA, { ...chB, rp: 0.85, sp: 0.8 }, { arc: 'down', flip: 1 });
 export const SLAM = pose({ LF: 0.6, RF: 0.6, rp: 0.6, sp: 0.5, RA: 2.7, RO: 0.1, RE: 0.4, LA: 2.7, LO: 0.1, LE: 0.4, LH: 1.2, LK: 1.8, RH: 1.0, RK: 1.8, RW: 0.6 });

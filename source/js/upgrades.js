@@ -1,5 +1,6 @@
 import { G } from './util.js';
 import { FORM, TAIL, MASTER } from './tricks3.js';
+import { HIT, BLEND, blends } from './lances.js';
 import { match, NAT } from './natures.js';
 import { WEAPONS, POWER, ELEMENTS, PURE, BASES, fuseWeapon, fuseElement, sigs, moveOf, feelOf } from './arms.js';
 export { WEAPONS, POWER, ELEMENTS };
@@ -49,18 +50,19 @@ export function stats(run) {
   const L = (k) => (run.levels[k] || 0) + (run.inf?.[k] || 0), w = WEAPONS[run.weapon] || WEAPONS.fists, D = DIFF[run.diff], tw = L('wp'), els = [run.elem, run.elem2].filter(Boolean), te = els.length ? L('el') : 0, el = els.length > 1 ? fuseElement(...els) : els[0] || null, has = (k) => (els.includes(k) ? Math.min(3, 1 + (te >> 1)) : 0);
   return {
     el, te, tw, els, mv: moveOf(els), wind: has('wind'), water: has('water'), metal: has('metal'), earth: has('earth'), gravity: has('gravity'), sound: has('sound'), shadow: has('shadow'), time: has('time'), plant: has('plant'), poison: has('poison'), len: tw * 0.8, size: 1 + 0.085 * tw, pw: w.pw.map((id) => ({ id, ...POWER[id], cd: POWER[id].cd * 0.84 ** L('cool') })), focus: 1 + 0.35 * L('focus'), area: 1 + 0.2 * L('area'), areaD: 1 + 0.25 * L('area'), chg: 1 + 0.25 * L('cool'), echo: L('echo') + (tw >= 5 ? 1 : 0), after: L('after'), ram: L('ram'),
-    w, armed: !!w.look, maxHp: 100 + 25 * L('vital'), hurt: D.hurt * 0.87 ** L('guard'), beat: w.beat + (tw >= 3 ? 1 : 0), every: Math.max(2, 6 - (tw >= 6 ? 2 : tw >= 3 ? 1 : 0) - (te >= 6 ? 2 : te >= 3 ? 1 : 0)),
+    w, hits: w.hits, flex: w.flex, blends: blends(w), armed: !!w.look, maxHp: 100 + 25 * L('vital'), hurt: D.hurt * 0.87 ** L('guard'), beat: w.beat + (tw >= 3 ? 1 : 0), every: Math.max(2, 6 - (tw >= 6 ? 2 : tw >= 3 ? 1 : 0) - (te >= 6 ? 2 : te >= 3 ? 1 : 0)),
     run: 19.5 * moveOf(els).run * G.pace * (1 + 0.08 * L('swift')), swing: 40 * moveOf(els).swing * G.pace * (1 + 0.08 * L('swift')), lines: 4 + D.lines + 2 * L('lines'), dashes: 2 + L('dash'), dashCd: 0.95 * 0.82 ** L('dash'), hops: 2 + L('hop'),
     dmg: 11 * w.dmg * 1.2 ** L('power') * 1.16 ** tw, spd: w.spd * 1.13 ** L('speed'), combo: 4 + L('combo') + (tw >= 4 ? 1 : 0),
     range: 13.5 * (1 + 0.25 * L('reach')) + w.reach, reach: 2.7 + w.reach + tw * 0.16, cleave: Math.max(w.cleave ? w.cleave + tw * 0.3 : tw >= 2 ? 3 : 0, L('cleave') ? 3 + 1.3 * L('cleave') : 0) + (w.cleave && L('cleave') ? L('cleave') : 0),
-    wave: L('wave'), burst: L('burst'), crit: 0.05 + w.crit + 0.1 * L('crit'), slam: L('slam'), sling: L('sling'), leech: L('leech') * 2, counter: L('counter'),
+    wave: L('wave'), burst: L('burst'), crit: 0.05 + w.crit + (blends(w).includes('needle') ? 0.12 : 0) + 0.1 * L('crit'), slam: L('slam'), sling: L('sling'), leech: L('leech') * 2, counter: L('counter'),
     drive: 1 + 0.3 * L('drive'), driveT: 6 + 1.5 * L('drive'), fire: has('fire'), volt: has('volt'), frost: has('frost'), knock: w.knock,
   };
 }
 const pickN = (a, n) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).slice(0, n).map((x) => x[1]);
 const elOf = (r) => (r.elem2 ? fuseElement(r.elem, r.elem2) : r.elem);
 const says = (w, el) => sigs(w, el).map(([n, t]) => `<b>${n}.</b> ${t}`).join(' ');
-const weaponCard = (r, w, tag) => ({ id: w, set: 'weapon', kind: 'weapon', tag, name: WEAPONS[w].name, text: `${WEAPONS[w].note}.${r.elem ? ` <b>${sigs(w, elOf(r)).map((x) => x[0]).join(' and ')}</b>` : ''}` });
+export const kinds = (w) => { const W = WEAPONS[w], t = `${W.hits.map((h) => HIT[h].toLowerCase()).join(' and ')}, ${W.len}${W.flex ? ', flexible' : ''}`; return t[0].toUpperCase() + t.slice(1); };
+const weaponCard = (r, w, tag) => ({ id: w, set: 'weapon', kind: 'weapon', tag, name: WEAPONS[w].name, text: `${WEAPONS[w].note}. <i>${kinds(w)}.</i>${blends(WEAPONS[w]).map((x) => ` <u>${BLEND[x][0]}: ${BLEND[x][1]}</u>`).join('')}${r.elem ? ` <b>${sigs(w, elOf(r)).map((x) => x[0]).join(' and ')}</b>` : ''}` });
 // The tree. First a weapon, then an element. After that every reward shows one step on each branch:
 // your weapon, your element, and a technique. At level 2 a branch can fuse.
 // Elements that beat what is coming next, and fusions you have not found yet, turn up more often.

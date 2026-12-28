@@ -45,6 +45,8 @@ export function shape(P, g, dt) {
         case 'flurry': g.want(60).set('thin', 0.7).set('ex', 0.5, 0).set('ex', 0.5, 1).set('ga', 0.7, 2).set('ga', 0.7, 3).set('melt', 0.7); break;
         case 'storm': case 'cyclone': g.want(40).set('hv', 0.4).set('web', 0.5).set('melt', 0.6).set('ex', 0.6, 2).set('ex', 0.6, 3); for (const l of [0, 1]) { const q2 = -t * 27 + l * 3.1416, R = (w.k === 'cyclone' ? 5.2 : 3) * (0.7 + 0.3 * Math.sin(t * 9)); g.reach(l, a.set(Math.sin(q2) * R, 0.3 * Math.sin(t * 13 + l * 3), Math.cos(q2) * R).add(ln)); } g.tq[1] += 60 * dt; break;
         case 'lance': g.set('ex', t < 0.19 ? -0.3 : 1.3, 1).set('hv', 0.9, 1).set('thin', 0.4); break;
+        case 'joust': g.set('ex', t < 0.17 ? -0.3 : 1.1, 1).set('hv', 0.9, 1).set('thin', 0.5).set('melt', 0.4); break;
+        case 'volley': g.set('hv', 0.9, 1).set('ex', (t % 0.17) < 0.08 ? -0.2 : 1, 1); break;
         case 'crest': g.set('ex', t < 0.17 ? -0.2 : 0.9, 1).set('hv', 0.9, 1); break;
         case 'verdict': g.set('hv', 0.8, 1).set('thin', 0.3).set('ex', t < 0.62 ? -0.2 : 1.1, 1).set('web', 0.4); break;
         case 'throw': g.set('hv', 0.9, 1).set('ex', t < 0.15 ? -0.3 : t < 0.3 ? 1.5 : 0.5, 1); if (t > 0.6 && w.p) g.reach(1, a.copy(w.p).sub(ln).clampLength(0, 5).add(ln), 0.8); break;

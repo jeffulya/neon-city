@@ -10,6 +10,7 @@ import { Cam } from './camera.js';
 import { updateOrbs, Enemy } from './enemies.js';
 import { Swarm } from './swarm.js';
 import { NAT, natsFor } from './natures.js';
+import { bodyHit } from './lances.js';
 import { Stage, PLAN, cast, endlessPlan, explorePlan, swarmPlan } from './stages.js';
 import { UI, time } from './ui.js';
 import { Post } from './post.js';
@@ -58,6 +59,7 @@ G.book = () => ({ got: book(), lad: LAD });
 G.found = (el) => { if (!ELEMENTS[el]?.of || G.run.mode === 'free') return; const b = book(); if (b[el]) return; b[el] = 1; store.set('book', b); const n = Object.keys(b).length; G.score(2500); setTimeout(() => { ui.pop(`New fusion: ${ELEMENTS[el].name}`, 'gold'); snd.play('power'); setTimeout(() => ui.pop(LAD.includes(n) ? 'Fusion book reward unlocked' : `${n} of 78 found`, 'gold'), 900); }, 400); };
 const planAt = (R, s) => cast(R.mode === 'run' ? PLAN[s] : R.mode === 'endless' ? endlessPlan(s) : null, R.sd || 1), natsOf = (R) => natsFor(R.sd || 1, R.stage + 1, planAt(R, R.stage + 1)?.boss);
 const nextUp = (R) => { const L = natsOf(R); return L.length ? L.map((k) => `<b style="color:${NAT[k].color}">${NAT[k].name}</b>, weak to ${NAT[k].weak.map((e) => ELEMENTS[e].name.toLowerCase()).join(', ')}`).join('. ') + '.' : ''; };
+G.hm = (e) => bodyHit(G.player.st.hits, e);
 G.nm = (e) => (e.nat ? G.player.versus(e) : 1);
 function begin(run) { if (!run.stage && !run.bk && run.mode !== 'free') { run.bk = 1; const t = tierOf(); if (t > 1) { run.levels.vital = 1; run.hp = 125; } if (t > 3) run.drive = 1; if (t > 2) run.levels.dash = 1; } G.run = run; G.diff = DIFF[run.diff]; G.player = new Player(run); G.player.run = run; cityWave = -1; load(); }
 let cityWave = -1;

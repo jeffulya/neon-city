@@ -5,6 +5,7 @@ import { HOT, ROCK, ROCKO, STEEL, STEELO, LAVA, LAVAO } from './elem.js';
 import { ELEMENTS, SIG } from './arms.js';
 import { More, COL2, isNew } from './tricks2.js';
 import { Forms } from './tricks3.js';
+import { Lances } from './lances.js';
 
 const a = V(), b = V(), c = V(), UP = V(0, 1, 0), YO = (p, y) => p.clone().setY(y);
 const COL = { fire: HOT.fire, volt: HOT.volt, frost: HOT.frost, plasma: HOT.pink, steam: HOT.steam, glass: HOT.glass, wind: HOT.wind, water: HOT.water, metal: HOT.steel, earth: HOT.earth, ...COL2 };
@@ -42,6 +43,7 @@ export class Tricks {
     }
     if (el === 'wind' || el === 'water' || el === 'metal' || el === 'earth') D *= 1.18;
     const P = this.P, S = P.st, T = S.te, R = 1 + 0.1 * (T - 1) + 0.05 * S.tw, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0); if (at.lengthSq() < 0.01) at.copy(P.face); at.normalize(); const sd = V(at.z, 0, -at.x), N = T + (big ? 1 : 0); D *= 1 + 0.12 * (T - 1);
+    if (base === 'lance') { this.trickL(el, q, D, big, { P, S, T, R, fx, E, p, at, sd, N }); return; }
     if (isNew(el)) { this.trick2(el, base, q, D, big, { P, S, T, R, fx, E, p, at, sd, N }); return; }
     switch (el + '.' + base) {
       case 'fire.fists': if (q.fuse > G.time) return; q.fuse = G.time + 0.7; for (let i = 0; i < 6; i++) this.after(i * 0.09, () => { if (q.alive) fx.glow(q.pos, 1.5 + i * 0.4, C.fire, 1); G.fx.burst(q.pos, C.fire, 4, 7, { life: 0.3, size: 0.07 }); }); this.after(0.55, () => this.boom(q.pos.clone(), 4.2 * R, D * 1.5, el)); break;
@@ -188,12 +190,13 @@ export class Tricks {
     const O = this.orbit; if (O) { O.t -= dt; O.q = (O.q || 0) - dt; const hit = O.q <= 0; if (hit) O.q = O.k === 'sun' ? 0.3 : 0.24; if (O.t <= 0) this.orbit = null; for (let i = 0; i < O.n; i++) { const g = G.time * (O.k === 'sun' ? 3.4 : 5) + (i / O.n) * 6.283, r = O.r * Math.min(1, O.t * 2); c.set(P.pos.x + Math.cos(g) * r, P.pos.y + 0.4 * Math.sin(g * 1.3 + i), P.pos.z + Math.sin(g) * r); if (O.k === 'sun') { fx.glow(c, 1.25, HOT.fire, 0.7); fx.glow(c, 0.6, C.white, 0.9); fx.lamp(c.clone(), HOT.pink, 1.6, 10); if (hit) for (const e of nearest(c, 7, 1)) { E.arc(c, e.pos, HOT.pink, { w: 0.13, life: 0.16, fork: 1 }); this.hurt(e, O.D, { up: 3 }); } } else { b.set(-Math.sin(g), 0.1, Math.cos(g)); a.copy(c).addScaledVector(b, 0.9); fx.line(c, a, 0.17, HOT.frost, 0.9); fx.line(c, a, 0.05, C.white, 1); if (hit) foes(c, 1.9, (e) => { e.chill = 1; this.hurt(e, O.D, { dir: b.clone(), knock: 8, up: 3 }); }); } } }
   }
 }
-Object.assign(Tricks.prototype, More, Forms);
+Object.assign(Tricks.prototype, More, Forms, Lances);
 // What a weapon does on its own at the end of a combo, element or not.
 export function trait(P, base, q, D) {
   const S = P.st, k = 1 + 0.12 * S.tw, col = P.color(), at = P.atk;
   if (base === 'fists') { G.fx.ring(q.pos, 5 * k, col, 0.3); foes(q.pos, 5 * k, (e) => e.damage(D * 0.4, { dir: b.subVectors(e.pos, q.pos).normalize().clone(), knock: 24, up: 7, special: true }), q); }
   if (base === 'daggers') for (let i = 0; i < 2 + (S.tw >> 1); i++) P.delay(0.05 + i * 0.05, () => { if (q.alive) { q.damage(D * 0.28, { dir: at, knock: 2, up: 2, special: true, crit: true }); G.fx.slash(q.pos, a.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).normalize().clone(), 'h', 2.8, C.white, 0.14, 0.2); G.snd.play('cut', 1.3 + i * 0.1); } });
+  if (base === 'lance') { const L = 12 * k, o = P.pos.clone(), d = at.clone(); P.tr.spire(o.clone().addScaledVector(d, 1.5), d, L, 0.5, 'neon', 0.22); P.tr.skewer(o, d, L, 1.7, (e) => { if (e !== q) e.damage(D * 0.6, { dir: d, knock: 26, up: 7, special: true, heavy: true }); }); }
   if (base === 'katana') G.orbs.push({ mine: true, blade: true, tr: true, pos: P.pos.clone(), vel: at.clone().multiplyScalar(80), t: 0.5 + 0.06 * S.tw, dmg: D * 0.6, col, hit: new Set([q]) });
   if (base === 'staff') { P.returnOrbs(8 * k); foes(P.pos, 6 * k, (e) => e.damage(D * 0.5, { dir: b.subVectors(e.pos, P.pos).setY(0).normalize().clone(), knock: 26, up: 8, special: true }), q); G.fx.slash(P.pos, at, 'h', 6.4 * k, col, 0.28, 0.25); }
   if (base === 'hammer') { const p = q.pos.clone(); p.y = floor(p); if (q.pos.y - p.y < 6) { G.fx.el.scar(p, 5.5 * k, 0, 1.2, col); G.fx.ring(p, 6.5 * k, C.white, 0.35); G.shake = Math.max(G.shake, 0.7); foes(p, 6 * k, (e) => { e.damage(D * 0.5, { dir: b.subVectors(e.pos, p).setY(0).normalize().clone(), knock: 12, up: 16, special: true, heavy: true }); }, q); } }

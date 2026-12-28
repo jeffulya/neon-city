@@ -127,8 +127,19 @@ export const WEAPONS = {
   maul:    W('Pillar maul', ['staff', 'hammer'], 'A hammer head on each end of a long pole', 'heavy', { dmg: 1.72, spd: 0.8, reach: 1.9, cleave: 6, knock: 2.6 }, ['lance', 'quake'], { parts: [grip(-0.75, 1.75), head(1.05, 0.44, 0.34, 0.34), head(-0.75, 0.44, 0.34, 0.34), ['octa', 0, 1.05, 0, 0.2, 0.42, 0.2, 'g'], ['octa', 0, -0.75, 0, 0.2, 0.42, 0.2, 'g']] }),
   sansetsu: W('Three-part staff', ['staff', 'whip'], 'Three rods that fold, wrap and unfold', 'pole', { dmg: 0.94, spd: 1.16, reach: 2.4, cleave: 5.4, knock: 1.1, beat: 1 }, ['reel', 'cyclone'], { parts: [['rod', 0, -0.35, 0, 0.055, 0.7, 0.055, 'm']], rope: { n: 7, len: 1.5, w: 0.05, seg: true, end: ['rod', 0.07, 0.6, 'g'] } }),
   flail:   W('Meteor flail', ['hammer', 'whip'], 'A burning-bright weight on a long chain', 'heavy', { dmg: 1.55, spd: 0.86, reach: 2.8, cleave: 5, knock: 2.2 }, ['reel', 'quake'], { parts: [grip(-0.3, 0.7)], rope: { n: 9, len: 1.7, w: 0.035, link: ['octa', 0.07, 0.07, 'm'], end: ['octa', 0.42, 0.42, 'g'] } }),
+  lance:   W('Lance', ['lance'], 'The faster she is moving, the harder the first hit lands. Swing in at full speed', 'thrust', { dmg: 1.32, spd: 0.86, reach: 2.1, cleave: 2.8, crit: 0.05, knock: 1.7, tilt: 1 }, ['joust', 'lance'], { parts: [grip(-0.75, 1.05), ['octa', 0, 0.32, 0, 0.34, 0.2, 0.34, 'm'], ['spike', 0, 0.34, 0, 0.21, 2.0, 0.21, 'm'], ring(0.62, 0.21), ring(1.0, 0.16), ring(1.4, 0.11), ['spike', 0, 1.75, 0, 0.09, 0.75, 0.09, 'g']] }),
+  sai:     W('Sai', ['fists', 'daggers'], 'Two prongs that catch weapons. Hits can disarm, and Catch throws an attack back', 'prong', { dmg: 0.7, spd: 1.4, reach: 0.25, crit: 0.16, knock: 0.9, beat: 1, snag: 1 }, ['catch', 'flurry'], { dual: true, parts: [grip(-0.12, 0.24), ['box', 0, 0.12, 0, 0.3, 0.05, 0.05, 'm'], ['spike', 0, 0.12, 0, 0.055, 0.82, 0.055, 'g'], ['spike', 0.13, 0.12, 0, 0.04, 0.34, 0.04, 'g'], ['spike', -0.13, 0.12, 0, 0.04, 0.34, 0.04, 'g']] }),
+  rapier:  W('Rapier', ['katana', 'lance'], 'Stay on one enemy and every thrust hurts more than the last', 'thrust', { dmg: 0.9, spd: 1.42, reach: 1.3, crit: 0.14, knock: 0.6, ramp: 1, tilt: 0.5 }, ['joust', 'verdict'], { parts: [grip(-0.14, 0.24), ring(0.1, 0.17), ['octa', 0, 0.1, 0, 0.17, 0.07, 0.17, 'm'], ['spike', 0, 0.12, 0, 0.055, 1.5, 0.055, 'g']] }),
+  piston:  W('Pile bunkers', ['fists', 'lance'], 'A steel stake on each fist. Punch, then fire it', 'fists', { dmg: 1.42, spd: 0.94, reach: 0.6, knock: 2.2, crit: 0.06, tilt: 0.5 }, ['rush', 'joust'], { dual: true, parts: [['box', 0, -0.08, 0, 0.26, 0.46, 0.26, 'm'], ring(0.18, 0.15), ['spike', 0, 0.16, 0, 0.14, 0.85, 0.14, 'g']] }),
+  javelins: W('Javelins', ['daggers', 'lance'], 'Fights from a distance. Every attack is a throw that goes through a whole line', 'thrust', { dmg: 0.88, spd: 1.16, reach: 8.5, crit: 0.12, knock: 0.7, ranged: 1, tilt: 0.5 }, ['volley', 'storm'], { parts: [grip(-0.8, 1.6), ['spike', 0, 0.78, 0, 0.09, 0.6, 0.09, 'g'], ['octa', 0, -0.75, 0, 0.12, 0.3, 0.03, 'g']] }),
+  trident: W('Trident', ['staff', 'lance'], 'Three points on a long pole. Pins them where they stand', 'pole', { dmg: 1.2, spd: 0.98, reach: 2.3, cleave: 4.6, crit: 0.06, knock: 1.5, tilt: 0.5 }, ['lance', 'cyclone'], { parts: [grip(-0.9, 2.05), ['box', 0, 1.15, 0, 0.46, 0.07, 0.07, 'm'], ['spike', 0, 1.15, 0, 0.09, 0.95, 0.09, 'g'], ['spike', 0.2, 1.15, 0, 0.07, 0.7, 0.07, 'g'], ['spike', -0.2, 1.15, 0, 0.07, 0.7, 0.07, 'g']] }),
+  drill:   W('Siege drill', ['hammer', 'lance'], 'A turning cone of steel. It keeps grinding after it hits', 'heavy', { dmg: 1.5, spd: 0.8, reach: 1.3, cleave: 3.6, crit: 0.04, knock: 1.9, beat: 3, tilt: 0.5 }, ['joust', 'quake'], { parts: [grip(-0.5, 0.8), ['octa', 0, 0.32, 0, 0.5, 0.26, 0.5, 'm'], ['spike', 0, 0.34, 0, 0.44, 1.5, 0.44, 'm'], ring(0.55, 0.42), ring(0.85, 0.33), ring(1.15, 0.24), ring(1.45, 0.14)] }),
+  harpoon: W('Harpoon', ['whip', 'lance'], 'A barbed spear on a chain. Throw it in, haul them out', 'lash', { dmg: 1.08, spd: 1.04, reach: 3.7, cleave: 3, crit: 0.12, knock: 0.6, tilt: 0.5 }, ['reel', 'joust'], { parts: [grip(-0.12, 0.3), ring(0.1, 0.12)], rope: { n: 11, len: 2.7, w: 0.036, link: ['octa', 0.06, 0.06, 'm'], end: ['spike', 0.17, 0.85, 'g'] } }),
 };
-export const BASES = ['daggers', 'katana', 'staff', 'hammer', 'whip'];
+export const BASES = ['daggers', 'katana', 'staff', 'hammer', 'whip', 'lance'];
+// The kind of hit each weapon lands.
+const KIND = { slash: ['katana', 'claws', 'arms', 'sabers', 'axes', 'glaive', 'cleaver', 'snake', 'whip'], stab: ['daggers', 'dart', 'spear', 'lance', 'sai', 'rapier', 'piston', 'javelins', 'trident', 'drill', 'harpoon', 'claws', 'glaive'], blunt: ['fists', 'staff', 'hammer', 'tonfa', 'titan', 'chucks', 'maul', 'sansetsu', 'flail', 'lashers', 'axes', 'cleaver', 'piston', 'drill'] };
+for (const k in WEAPONS) { const W = WEAPONS[k]; W.hits = Object.keys(KIND).filter((x) => KIND[x].includes(k)); W.flex = !!W.look?.rope || !!W.lash; W.len = W.ranged || W.reach >= 2.8 ? 'very long' : W.reach >= 1.7 ? 'long' : W.reach >= 0.7 ? 'medium' : 'short'; }
 // Everything two weapons can become. Knives and staff can go two ways.
 export const fuseWeapon = (a, b) => Object.keys(WEAPONS).filter((k) => WEAPONS[k].base.length === 2 && WEAPONS[k].base.includes(a) && WEAPONS[k].base.includes(b));
 
@@ -144,12 +155,16 @@ export const POWER = {
   cyclone: { s: 'Cyclone', name: 'Cyclone', cd: 12, text: 'A spinning storm that drags enemies in.' },
   throw:   { s: 'Throw', name: 'Boomerang', cd: 8, text: 'Her weapon flies out, hits everything both ways, and comes back.' },
   quake:   { s: 'Quake', name: 'Earthbreaker', cd: 14, text: 'Leap and smash. The street erupts in a ring.' },
+  joust:   { s: 'Joust', name: 'Joust', cd: 8, text: 'A long charge. Everyone in the way rides on the point until the end.' },
+  volley:  { s: 'Volley', name: 'Volley', cd: 8, text: 'Three fans of spears, one right after another.' },
+  catch:   { s: 'Catch', name: 'Catch', cd: 6, text: 'Holds a guard for a moment. Anything that hits it is caught and thrown back.' },
   reel:    { s: 'Reel', name: 'Reel in', cd: 9, text: 'Catches everyone in front, yanks them together, then slams them.' },
   lash:    { s: 'Lash', name: 'Thousand lash', cd: 11, text: 'Winds up tight, then whips the whole block around her.' },
 };
 // What each kind of weapon does with each element. [name, what happens]
 export const SIG = {
   fire: {
+    lance: ['Blowtorch', 'The thrust shoots a jet of flame and leaves the street burning along it.'],
     fists:   ['Pressure cooker', 'Heavy blows leave a fuse in them. A moment later they blow up and hurt the others.'],
     daggers: ['Ember thorns', 'Cuts leave glowing splinters behind. Enough of them go off one after another.'],
     katana:  ['Burning cut', 'The slash hangs in the air as a sheet of fire, then tears open.'],
@@ -158,6 +173,7 @@ export const SIG = {
     whip:    ['Comet drag', 'Pulled enemies trail fire and explode when they reach you.'],
   },
   volt: {
+    lance: ['Rail shot', 'Lightning runs the length of the lance and goes through everyone behind them.'],
     fists:   ['Overload', 'Every hit stores charge. Heavy blows let it all go into everyone nearby.'],
     daggers: ['Lightning rods', 'Knives stay stuck in them, and lightning keeps jumping between every marked enemy.'],
     katana:  ['Late thunder', 'The cut lands twice. Half a second later, lightning follows the same line.'],
@@ -166,6 +182,7 @@ export const SIG = {
     whip:    ['Live wire', 'Ties enemies together. Whatever hurts one hurts them all.'],
   },
   frost: {
+    lance: ['Icebreaker', 'Spikes of ice race along the ground and freeze everyone in the line.'],
     fists:   ['Shatter', 'Freezes them solid, then breaks them into flying ice that cuts the others.'],
     daggers: ['Needles', 'Ice needles burst from the wound and chase whoever is close.'],
     katana:  ['Frozen moment', 'Everyone cut stops dead. Then every wound opens at the same time.'],
@@ -174,6 +191,7 @@ export const SIG = {
     whip:    ['Frostbite chain', 'Roots them where they stand. The cold spreads to their neighbors.'],
   },
   wind: {
+    lance: ['Slipstream', 'A tunnel of wind blows them all the way down the street.'],
     fists:   ['Air cannon', 'A palm strike sends a cone of air that throws everyone in it.'],
     daggers: ['Cutting breeze', 'Every wound lets out a breeze that curves around to cut the others.'],
     katana:  ['Vacuum cut', 'The cut leaves empty air behind. It snaps shut and pulls them all in.'],
@@ -182,6 +200,7 @@ export const SIG = {
     whip:    ['Slipstream', 'Whips them into the air and keeps them there for you to follow.'],
   },
   water: {
+    lance: ['Pressure jet', 'A blast of water throws them far back and leaves a pool.'],
     fists:   ['Breaker', 'A wave rolls out from the punch and carries enemies with it.'],
     daggers: ['Riptide', 'Wounds pull on each other. Cut enemies are dragged into one spot.'],
     katana:  ['Tide line', 'A blade of water flies out, turns around and comes back through them.'],
@@ -190,6 +209,7 @@ export const SIG = {
     whip:    ['Undertow', 'Sweeps their legs and drags the whole group toward you, soaked.'],
   },
   metal: {
+    lance: ['Pikes', 'Steel pikes punch up through the street, one after another.'],
     fists:   ['Iron skin', 'Heavy blows ring like a bell, and steel covers you to block the next hit.'],
     daggers: ['Shrapnel', 'Steel splinters burst out and tear through whoever stands behind.'],
     katana:  ['Thousand edges', 'Swords form in the air around you and fire one after another.'],
@@ -198,6 +218,7 @@ export const SIG = {
     whip:    ['Chain gang', 'Chains lash them together, then snap tight and smash them into each other.'],
   },
   earth: {
+    lance: ['Obelisk', 'A stone spike bursts out from under them and throws them into the air.'],
     fists:   ['Boulder', 'Punches a boulder loose. It rolls on and flattens everything in the way.'],
     daggers: ['Obsidian', 'Black glass grows from the wound, then shatters.'],
     katana:  ['Split earth', 'The street opens along the cut and two walls of rock slam shut.'],
@@ -206,6 +227,7 @@ export const SIG = {
     whip:    ['Rip up', 'Tears a slab out of the road and flings it.'],
   },
   gravity: {
+    lance: ['Threading', 'Pulls everyone onto one line, then runs them all through.'],
     fists: ['Collapse', 'The punch leaves a hole in space. It swallows everyone nearby, then bursts.'],
     daggers: ['Moons', 'Small moons circle you and batter whoever comes close.'],
     katana: ['Zero cut', 'Everyone along the cut floats up weightless, then drops like lead.'],
@@ -214,6 +236,7 @@ export const SIG = {
     whip: ['Wrecking ball', 'Swings one enemy around you like a wrecking ball, straight through the rest.'],
   },
   sound: {
+    lance: ['Sonic boom', 'The thrust breaks the sound barrier. Twice.'],
     fists: ['Bass drop', 'A ring of sound blasts out, then bounces back and hits them again.'],
     daggers: ['Feedback', 'The sound jumps between enemies and gets louder every time.'],
     katana: ['Ricochet', 'Three sound waves fly out and bounce off buildings.'],
@@ -222,6 +245,7 @@ export const SIG = {
     whip: ['Sonic boom', 'The crack of the whip becomes a cone of sound that flattens everything ahead.'],
   },
   shadow: {
+    lance: ['Long shadow', 'The thrust carries on through shadows, from one enemy to the next.'],
     fists: ['Double', 'Your shadow throws the same punch from the other side.'],
     daggers: ['Nightfall', 'Blades rise out of their own shadows.'],
     katana: ['Afterimage', 'Copies of you cut from every side, one after another.'],
@@ -230,6 +254,7 @@ export const SIG = {
     whip: ['Grasp', 'Dark hands reach up, hold them, and pull them under.'],
   },
   time: {
+    lance: ['Three at once', 'Three thrusts from three sides, and all of them land in the same moment.'],
     fists: ['Paused punch', 'Stops them in time. Your punches pile up and all land at once.'],
     daggers: ['Déjà vu', 'A second later, the damage they just took happens again.'],
     katana: ['Three times', 'The same cut happens three times in the same place.'],
@@ -238,6 +263,7 @@ export const SIG = {
     whip: ['Rewind', 'Throws them away, then snaps them back to where they stood.'],
   },
   plant: {
+    lance: ['Briar', 'A line of thorns grows out of the thrust and holds them.'],
     fists: ['Briar fist', 'Thorny vines burst from the street and hold them still.'],
     daggers: ['Seeds', 'Every wound plants a seed. It blooms, bursts and seeds the next enemy.'],
     katana: ['Thorn blades', 'Thorns as long as swords shoot up along the cut.'],
@@ -246,6 +272,7 @@ export const SIG = {
     whip: ['Strangler', 'Vines tie them all together, tighten, and burst.'],
   },
   poison: {
+    lance: ['Stinger', 'One deep dose of venom. A second later it bursts over everyone close.'],
     fists: ['Venom sac', 'A sac of poison swells on them and bursts over everyone close.'],
     daggers: ['Overdose', 'Every cut adds venom. Too much, and they burst.'],
     katana: ['Acid cut', 'The cut leaves a line of acid burning in the street.'],
@@ -254,6 +281,7 @@ export const SIG = {
     whip: ['Viper', 'A snake of venom strikes from enemy to enemy.'],
   },
   plasma: {
+    lance: ['Arc lance', 'A white-hot arc burns a line through everyone.'],
     fists:   ['Hand of the sun', 'Punches loose a slow ball of plasma that zaps everything it passes.'],
     daggers: ['Arc mines', 'Leaves hovering mines that fire beams to each other. Enemies caught between burn.'],
     katana:  ['Sun line', 'A white-hot line stays where you cut, and flicks lightning at anyone near it.'],
@@ -262,6 +290,7 @@ export const SIG = {
     whip:    ['Solar flare', 'The crack of the whip throws a loop of plasma that whirls outward.'],
   },
   steam: {
+    lance: ['Geyser line', 'Jets of steam burst up along the thrust, hot and cold in turn.'],
     fists:   ['Pressure burst', 'Frozen, then boiled. They burst in a cone of scalding steam.'],
     daggers: ['Hot and cold', 'Hits switch between ice and fire. Every switch cracks them for extra damage.'],
     katana:  ['Mist step', 'The cut leaves a cloud that scalds enemies and hides you from their attacks.'],
@@ -270,6 +299,7 @@ export const SIG = {
     whip:    ['Scald trail', 'Leaves a line of hissing steam that pushes and burns.'],
   },
   glass: {
+    lance: ['Shatterpoint', 'Freezes them on the spot, then a second blow breaks the ice.'],
     fists:   ['Prism', 'Turns them to glass, and lightning splits through them into everyone else.'],
     daggers: ['Hail circuit', 'Hail falls on them, and every stone carries a spark to the next.'],
     katana:  ['Shard storm', 'The cut breaks into flying glass that arcs as it goes.'],
