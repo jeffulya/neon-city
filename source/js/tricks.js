@@ -3,9 +3,10 @@ import { V, G, clamp, rand, hlen } from './util.js';
 import { C } from './fx.js';
 import { HOT, ROCK, ROCKO, STEEL, STEELO, LAVA, LAVAO } from './elem.js';
 import { ELEMENTS, SIG } from './arms.js';
+import { More, COL2, isNew } from './tricks2.js';
 
 const a = V(), b = V(), c = V(), UP = V(0, 1, 0), YO = (p, y) => p.clone().setY(y);
-const COL = { fire: HOT.fire, volt: HOT.volt, frost: HOT.frost, plasma: HOT.pink, steam: HOT.steam, glass: HOT.glass, wind: HOT.wind, water: HOT.water, metal: HOT.steel, earth: HOT.earth };
+const COL = { fire: HOT.fire, volt: HOT.volt, frost: HOT.frost, plasma: HOT.pink, steam: HOT.steam, glass: HOT.glass, wind: HOT.wind, water: HOT.water, metal: HOT.steel, earth: HOT.earth, ...COL2 };
 const foes = (p, r, f, skip) => { let n = 0; let m = 0; for (const q of G.enemies.slice()) if (q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) { if (q.mite && ++m > 24) continue; f(q, n++); } return n; };
 const nearest = (p, r, n, skip) => G.enemies.filter((q) => q !== skip && q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad).sort((x, y) => x.pos.distanceToSquared(p) - y.pos.distanceToSquared(p)).slice(0, n);
 const floor = (p) => G.city.floor(p.x, p.z, p.y + 1) + 0.12;
@@ -40,6 +41,7 @@ export class Tricks {
     }
     if (el === 'wind' || el === 'water' || el === 'metal' || el === 'earth') D *= 1.18;
     const P = this.P, S = P.st, T = S.te, R = 1 + 0.1 * (T - 1) + 0.05 * S.tw, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0); if (at.lengthSq() < 0.01) at.copy(P.face); at.normalize(); const sd = V(at.z, 0, -at.x), N = T + (big ? 1 : 0); D *= 1 + 0.12 * (T - 1);
+    if (isNew(el)) { this.trick2(el, base, q, D, big, { P, S, T, R, fx, E, p, at, sd, N }); return; }
     switch (el + '.' + base) {
       case 'fire.fists': if (q.fuse > G.time) return; q.fuse = G.time + 0.7; for (let i = 0; i < 6; i++) this.after(i * 0.09, () => { if (q.alive) fx.glow(q.pos, 1.5 + i * 0.4, C.fire, 1); G.fx.burst(q.pos, C.fire, 4, 7, { life: 0.3, size: 0.07 }); }); this.after(0.55, () => this.boom(q.pos.clone(), 4.2 * R, D * 1.5, el)); break;
       case 'fire.daggers': q.thorn = (q.thorn || 0) + 3 + N; this.thorns(q, D); break;
@@ -115,7 +117,7 @@ export class Tricks {
 
   // The one thing only this pair of elements can do.
   fuse(el, q, D) {
-    const P = this.P, S = P.st, T = S.te, R = 1 + 0.09 * T, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0).normalize(), g0 = YO(p, floor(p)), rnd = (r, y = 0) => { const g = rand(6.28), s = Math.sqrt(Math.random()) * r; const o = V(p.x + Math.cos(g) * s, 0, p.z + Math.sin(g) * s); o.y = G.city.floor(o.x, o.z, p.y + 1) + 0.12 + y; return o; }; G.snd.play('drive', 1.2);
+    const P = this.P, S = P.st, T = S.te, R = 1 + 0.09 * T, fx = G.fx, E = fx.el, p = q.pos.clone(), at = P.atk.clone().setY(0).normalize(), g0 = YO(p, floor(p)), rnd = (r, y = 0) => { const g = rand(6.28), s = Math.sqrt(Math.random()) * r; const o = V(p.x + Math.cos(g) * s, 0, p.z + Math.sin(g) * s); o.y = G.city.floor(o.x, o.z, p.y + 1) + 0.12 + y; return o; }; if (isNew(ELEMENTS[el].of[0])) { this.fuse2(el, q, D); return; } G.snd.play('drive', 1.2);
     switch (el) {
       case 'wildfire': { const o = g0.clone(); let tg = null; this.zone({ t: 3, step: (z, dt) => { if (!tg?.alive) tg = nearest(o, 26, 1)[0]; if (tg) { b.subVectors(tg.pos, o).setY(0); const l = b.length() || 1; o.addScaledVector(b, (Math.min(11, l * 3) * dt) / l); } o.y = floor(o); for (let k = 0; k < 2; k++) { const h = rand(0, 7), g = G.time * 13 + h; a.set(o.x + Math.cos(g) * (0.6 + h * 0.32), o.y + h, o.z + Math.sin(g) * (0.6 + h * 0.32)); E.puff(a, b.set(-Math.sin(g) * 9, 5, Math.cos(g) * 9), rand(0.8, 1.5), 0.42, HOT.char, 0.6, HOT.fire, 1.5); } if (Math.random() < 0.4) E.gust(YO(o, o.y + rand(0, 6)), rand(1.2, 3), HOT.fire, 0.8, 1); fx.lamp(o.clone().setY(o.y + 2), HOT.fire, 4, 16); foes(o, 5 * R, (e) => { if (free(e)) { b.subVectors(o, e.pos); e.vel.x += (b.x * 7 - b.z * 9) * dt * 3; e.vel.z += (b.z * 7 + b.x * 9) * dt * 3; e.vel.y = Math.max(e.vel.y, 5); e.state = 'hurt'; e.stun = 0.3; } }); }, every: 0.28, tick: () => foes(o, 4.4 * R, (e) => { e.burn = 1.6; e.burnD = S.dmg * 0.2; this.hurt(e, D * 0.3, { up: 5 }); }) }); break; }
       case 'boil': { const r = 6.5 * R; E.scar(g0, r, 3, 2.6, HOT.fire); this.zone({ t: 2.3, every: 0.13, tick: () => { const o = rnd(r); E.solid({ g: 'octa', p: o.clone(), v: V(0, 1.5, 0), s: [1.1, 1.1, 1.1], c: [0.9, 0.42, 0.3, 0.35], o: [1, 0.8, 0.7, 1.5], l: 0.3, gr: 0, w: V(), end: () => { E.splash(o, 7, 9); E.puff(o, b.set(0, 6, 0), 1.5, 0.5, HOT.white, 0.36, HOT.none); foes(o, 2.8, (e) => this.hurt(e, D * 0.38, { up: 9 })); } }); } }); break; }
@@ -144,7 +146,7 @@ export class Tricks {
     fx.ring(o, R, C.white, 0.35); fx.ring(YO(o, low ? gy + 0.15 : o.y), R * 1.05, col, 0.55); fx.light(o, col, 3 + 1.2 * lv, R * 1.8, 0.5);
     this.zone({ t: 0.3 + 0.09 * lv, step: (z) => {
       const u = 1 - Math.max(0, z.t) / z.t0, r = R * (1 - (1 - u) ** 2), y = low ? gy + 0.2 : o.y;
-      for (const q of G.enemies.slice()) if (q.alive && !q.hidden && !hit.has(q) && Math.hypot(q.pos.x - o.x, q.pos.z - o.z, (q.pos.y - o.y) * (q.pos.y < o.y ? 0.38 : 1)) < r + q.rad + 0.8) { hit.add(q); b.subVectors(q.pos, o).setY(0.25).normalize(); q.damage(D, { dir: b.clone(), knock: 34 + 9 * lv + (S.water ? 20 : 0), up: 11 + 3 * lv + (S.wind ? 14 : 0), heavy: true, special: true, sp: true }); if (!q.mite && q.alive) P.element(q, D, true); }
+      for (const q of G.enemies.slice()) if (q.alive && !q.hidden && !hit.has(q) && Math.hypot(q.pos.x - o.x, q.pos.z - o.z, (q.pos.y - o.y) * (q.pos.y < o.y ? 0.38 : 1)) < r + q.rad + 0.8) { hit.add(q); b.subVectors(q.pos, o).setY(0.25).normalize(); q.damage(D, { dir: b.clone(), knock: 34 + 9 * lv + (S.water ? 20 : 0), up: 11 + 3 * lv + (S.wind ? 14 : 0), heavy: true, special: true, sp: true, lv }); if (!q.mite && q.alive) P.element(q, D, true); }
       for (let i = 0; i < N; i++) { const g = ((n++ * 2.399) % 6.283), k = els[n % els.length], co = Math.cos(g), si = Math.sin(g), up = low ? 0 : rand(-0.5, 0.5) * r; c.set(o.x + co * r, y + up, o.z + si * r); if (low) c.y = G.city.floor(c.x, c.z, o.y + 2) + 0.15; const p = c.clone();
         switch (k) {
           case 'fire': E.puff(p, b.set(co * 13, rand(4, 11), si * 13), rand(1.5, 2.6) * (0.8 + 0.12 * lv), rand(0.35, 0.7), HOT.char, 0.6, HOT.fire); if (i % 2) fx.spark(p, b.set(co * 16, rand(8, 20), si * 16), HOT.fire, 0.7, 0.12, 1, 0.03, 22); break;
@@ -154,6 +156,11 @@ export class Tricks {
           case 'water': E.splash(p, 6, 9 + 2 * lv, a.set(co, 0.9, si)); break;
           case 'metal': if (low && i % 2) E.crystal(YO(p, p.y - 0.2), a.set(co * 0.9, 1, si * 0.9), rand(1.7, 2.8) * (0.8 + 0.14 * lv), 0.9, null, 'steel'); else E.chunks(p, 1, 16, STEEL, 0.8, 0.45, 'spike'); break;
           case 'earth': if (low && i % 2) E.crystal(YO(p, p.y - 0.4), a.set(co * 0.6, 1, si * 0.6), rand(1.6, 3) * (0.8 + 0.14 * lv), 1.2, null, 'rock'); else E.chunks(p, 1, 15, ROCK, 1.2, 0.6); if (i % 3 === 0) E.puff(p, b.set(co * 8, 3, si * 8), rand(1.6, 2.6), 0.7, HOT.dust, 0.5, HOT.none); break;
+          case 'gravity': fx.spark(p, b.set(-co * 20 - si * 22, rand(0, 6), -si * 20 + co * 22), HOT.grav, 0.5, 0.11, 0.8, 0.05); if (i % 3 === 0 && low) E.solid({ p, v: V(0, rand(8, 15), 0), s: [0.6, 0.5, 0.55], o: [0.8, 0.4, 1, 1.3], l: 0.7, gr: 12 }); break;
+          case 'sound': if (low) fx.line(p, YO(p, p.y + 1 + 3.5 * Math.abs(Math.sin(n * 1.7))), 0.3, HOT.sound, 0.95); fx.spark(p, b.set(co * 26, 3, si * 26), HOT.sound, 0.3, 0.08, 1.5, 0.05); break;
+          case 'shadow': E.puff(p, b.set(co * 11, rand(2, 6), si * 11), rand(1.8, 3.2), 0.65, HOT.dark, 0.85, HOT.none); if (i % 2) fx.spark(p, b.set(co * 18, rand(4, 12), si * 18), HOT.shade, 0.45, 0.1, 1.5, 0.04); break;
+          case 'time': { const q2 = V(o.x + co * r * 0.86, p.y, o.z + si * r * 0.86); fx.line(q2, p, 0.16, HOT.time, 1); fx.spark(p, b.set(0, rand(3, 8), 0), HOT.time, 0.7, 0.09, 3, 0.02); break; }
+          case 'plant': if (low && i % 2) E.thorn(YO(p, p.y - 0.3), a.set(co * 0.8, 1, si * 0.8), rand(1.8, 3) * (0.8 + 0.14 * lv), 1); else E.leaves(p, 2, 10, b.set(co * 9, 5, si * 9)); break;
           default: E.arc(p, a.set(o.x + Math.cos(g + 0.55) * r, p.y + 0.4, o.z + Math.sin(g + 0.55) * r), i % 2 ? HOT.pink : HOT.neon, { w: 0.15, life: 0.14, fork: 1 });
         } }
       this.hoop(YO(o, y), r, col, 0.16 + 0.05 * lv, G.time * 5);
@@ -179,6 +186,7 @@ export class Tricks {
     const O = this.orbit; if (O) { O.t -= dt; O.q = (O.q || 0) - dt; const hit = O.q <= 0; if (hit) O.q = O.k === 'sun' ? 0.3 : 0.24; if (O.t <= 0) this.orbit = null; for (let i = 0; i < O.n; i++) { const g = G.time * (O.k === 'sun' ? 3.4 : 5) + (i / O.n) * 6.283, r = O.r * Math.min(1, O.t * 2); c.set(P.pos.x + Math.cos(g) * r, P.pos.y + 0.4 * Math.sin(g * 1.3 + i), P.pos.z + Math.sin(g) * r); if (O.k === 'sun') { fx.glow(c, 1.25, HOT.fire, 0.7); fx.glow(c, 0.6, C.white, 0.9); fx.lamp(c.clone(), HOT.pink, 1.6, 10); if (hit) for (const e of nearest(c, 7, 1)) { E.arc(c, e.pos, HOT.pink, { w: 0.13, life: 0.16, fork: 1 }); this.hurt(e, O.D, { up: 3 }); } } else { b.set(-Math.sin(g), 0.1, Math.cos(g)); a.copy(c).addScaledVector(b, 0.9); fx.line(c, a, 0.17, HOT.frost, 0.9); fx.line(c, a, 0.05, C.white, 1); if (hit) foes(c, 1.9, (e) => { e.chill = 1; this.hurt(e, O.D, { dir: b.clone(), knock: 8, up: 3 }); }); } } }
   }
 }
+Object.assign(Tricks.prototype, More);
 // What a weapon does on its own at the end of a combo, element or not.
 export function trait(P, base, q, D) {
   const S = P.st, k = 1 + 0.12 * S.tw, col = P.color(), at = P.atk;

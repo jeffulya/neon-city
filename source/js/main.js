@@ -43,6 +43,7 @@ addEventListener('resize', fit); G.saveOpt = () => { store.set('opt', G.opt); sn
 G.slowmo = (k, t, p) => { G.slow = k; G.slowT = t; G.pslow = p ?? Math.max(k, k < 0.25 && !G.stage?.done ? 0.68 : k); };
 G.score = (n) => { if (G.run) G.run.score += Math.round(n * (1 + (G.player?.style || 0) * 0.35) * G.diff.score); };
 G.pause = () => { if (G.state !== 'play' || G.player.dead) return; G.state = 'pause'; inp.live = false; inp.flush(); inp.clearTouch(); document.exitPointerLock?.(); ui.pause({ res: resume, quit: () => { menu(); } }); };
+G.lab = () => { if (G.state !== 'play') return; halt(); G.state = 'pause'; ui.lab(resume); };
 function resume() { ui.play(true); G.state = 'play'; inp.flush(); inp.live = true; last = performance.now(); }
 
 const freshRun = (mode) => ({ v: 3, sw: 1, mode, diff: G.opt.diff, stage: 0, hp: 100, drive: 0, levels: {}, weapon: 'fists', path: false, elem: null, elem2: null, score: 0, time: 0, kills: 0 });
@@ -55,7 +56,7 @@ let cityWave = -1;
 function load() {
   const R = G.run, endless = R.mode === 'endless', plan = R.mode === 'free' ? { kind: 'free', name: 'Practice', n: 9, theme: ['neon', 'acid', 'royal'][(Math.random() * 3) | 0] } : endless ? endlessPlan(R.stage) : R.mode === 'explore' ? explorePlan(R.stage) : R.mode === 'swarm' ? swarmPlan(R.stage) : PLAN[R.stage]; G.act = endless ? ((R.stage / 5) | 0) % 4 : { neon: 0, acid: 1, royal: 2 }[plan.theme] || 0; G.enemies.length = G.orbs.length = G.pickups.length = G.big.length = G.items.length = G.pups.length = 0; G.tempo = 1; G.swarm.reset(); fx.reset(); G.time = 0; G.nextAtk = 0;
   const P = G.player; P.refresh(); const fresh = !endless || cityWave !== Math.floor(R.stage / 5) || plan.arena || G.city.arena; if (fresh) { build(plan); cityWave = Math.floor(R.stage / 5); const n = G.city.n, i = Math.floor(n / 2) + (plan.arena ? 1 : 0), j = 1; P.spawn(V(G.city.cx(i), 34, G.city.cx(plan.arena ? 2 : j) - 6), V(0, 0, 1)); P.vel.set(0, 6, 27); P.wait = 0.25; cam.snap(P.pos, 0); } else { const s = P.style; const p = P.pos.clone(), v = P.vel.clone(), f = P.face.clone(); P.spawn(p, f); P.vel.copy(v); P.vel.y = Math.max(12, v.y); P.style = s * 0.5; }
-  G.stats = { kills: 0, dmg: 0, hurt: 0, style: 0, dodges: 0 }; G.stage = new Stage(plan, R.stage); G.slow = 1; G.slowT = 0; G.pslow = 1; G.stop = 0; G.shake = 0; ui.gh = R.hp; endT = -1; resume(); G.stage.start(); ui.intro(G.stage); ui.flash(0.8, 500); snd.mode = plan.kind === 'boss' ? 'boss' : plan.kind === 'clear' || plan.kind === 'free' || plan.kind === 'collect' || plan.kind === 'swarm' ? 'fight' : 'chase'; snd.heat = plan.kind === 'free' ? 0.15 : 0.3; tutStart();
+  G.stats = { kills: 0, dmg: 0, hurt: 0, style: 0, dodges: 0 }; G.stage = new Stage(plan, R.stage); G.slow = 1; G.slowT = 0; G.pslow = 1; G.stop = 0; G.shake = 0; ui.gh = R.hp; endT = -1; resume(); G.stage.start(); ui.intro(G.stage); ui.flash(0.8, 500); snd.mode = plan.kind === 'boss' ? 'boss' : plan.kind === 'clear' || plan.kind === 'free' || plan.kind === 'collect' || plan.kind === 'swarm' ? 'fight' : 'chase'; snd.heat = plan.kind === 'free' ? 0.15 : 0.3; tutStart(); if (R.mode === 'free') setTimeout(() => { if (G.run === R && G.state === 'play') G.lab(); }, 60);
   if (R.mode !== 'free') { saveAt = JSON.stringify(R); if (R.mode === 'run') store.set('run', JSON.parse(saveAt)); }
 }
 

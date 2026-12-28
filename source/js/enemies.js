@@ -19,6 +19,8 @@ let uid = 0;
 export class Enemy {
   // Being held over and over wears off: each time lasts shorter than the last.
   tough(t) { const now = G.time; if (now - (this.hAt || -9) > 7) this.hN = 0; this.hAt = now; return t * 0.68 ** this.hN++; }
+  // Stopped in time. Every hit is saved up and lands at once when time starts again.
+  stasis(t) { if (!this.alive) return; t = this.boss ? t * 0.3 : this.tough(t); if (t < 0.1) return; this.sta = Math.max(this.sta || 0, G.time + t); this.bank ||= 0; this.threat = 0; }
   freeze(t) { if (!this.alive || this.boss) { this.chill = 2; return; } t = this.tough(t); if (t < 0.12) return; this.ice = Math.max(this.ice || 0, t * (this.elite || this.type === 'brute' ? 0.6 : 1)); this.threat = 0; if (this.warnR) { this.warnR.t = 1; this.warnR.m.visible = false; this.warnR = null; } G.fx.burst(this.pos, C.frost, 14, 10, { life: 0.5 }); }
   shock(t) { if (!this.alive || this.boss) return; t = this.tough(t); if (t < 0.1) return; this.zapT = Math.max(this.zapT || 0, t); this.threat = 0; }
   constructor(type, pos, o = {}) {
@@ -29,7 +31,7 @@ export class Enemy {
   }
   // ---------- being hit ----------
   damage(dmg, o = {}) {
-    if (!this.alive) return; if (this.ice > 0) { dmg *= 1.3; if (o.heavy) { dmg *= 1.35; this.ice = 0; G.fx.burst(this.pos, C.frost, 34, 26, { life: 0.6, size: 0.2, grav: 30 }); G.snd.play('gate', 1.8); G.ui.pop('Shattered', 'hero'); } } if (this.guard > 0) { dmg *= 0.15; this.hp -= dmg; G.ui.num(this.pos, dmg); return; } if (this.state === 'spawn') this.state = 'move'; if (o.special) this.grit = 0; else if (o.auto !== undefined) this.grit = (this.grit || 0) + (o.auto ? 1.7 : 1); let armored = this.armor > 0; if (armored) { dmg *= o.heavy ? 1 : 0.55; this.armor -= o.heavy ? 0.5 : 0.08; if (this.armor <= 0) { armored = false; this.armorT = 5; G.ui.pop('Armor broken', 'violet'); G.fx.burst(this.pos, C.violet, 26, 22); G.snd.play('big', 1.3); } }
+    if (!this.alive) return; if (this.sta > G.time && !this.boss) { this.bank += dmg; this.bankO = o; if (this.pup) this.pup.flash = 0.3; G.ui.num(this.pos, dmg); return; } if (this.ice > 0) { dmg *= 1.3; if (o.heavy) { dmg *= 1.35; this.ice = 0; G.fx.burst(this.pos, C.frost, 34, 26, { life: 0.6, size: 0.2, grav: 30 }); G.snd.play('gate', 1.8); G.ui.pop('Shattered', 'hero'); } } if (this.guard > 0) { dmg *= 0.15; this.hp -= dmg; G.ui.num(this.pos, dmg); return; } if (this.state === 'spawn') this.state = 'move'; if (o.special) this.grit = 0; else if (o.auto !== undefined) this.grit = (this.grit || 0) + (o.auto ? 1.7 : 1); let armored = this.armor > 0; if (armored) { dmg *= o.heavy ? 1 : 0.55; this.armor -= o.heavy ? 0.5 : 0.08; if (this.armor <= 0) { armored = false; this.armorT = 5; G.ui.pop('Armor broken', 'violet'); G.fx.burst(this.pos, C.violet, 26, 22); G.snd.play('big', 1.3); } }
     if (this.frail > G.time) dmg *= 1.25; this.hp -= dmg; this.showHp = 3; if (this.pup) this.pup.flash = o.heavy ? 0.7 : 0.38; else this.flash = 0.7; G.stats.dmg += dmg; G.ui.num(this.pos, dmg, o.crit);
     if (!armored || o.heavy) { const w = this.type === 'brute' ? 0.55 : 1; this.vel.copy(o.dir || UP).multiplyScalar((o.knock || 0) * w); this.vel.y = (o.up || 0) * w + Math.max(0, (o.dir?.y || 0) * 4); this.fallT = 0; if (o.air && o.up > -20) { this.vel.multiplyScalar(0.3); this.vel.y = -3.5; this.fallT = 0.5; } this.state = 'hurt'; this.t = 0; this.stun = o.heavy ? 0.75 : 0.5; this.threat = 0; this.tum = o.heavy ? 1 : 0; this.jug = 0.3; if (this.warnR) { this.warnR.t = 1; this.warnR.m.visible = false; this.warnR = null; } }
     if (this.hp <= 0) { this.die(o); return; } if ((this.grit || 0) > (this.T.grit || 5) * (this.elite ? 0.8 : 1) && !this.fly && this.type !== 'courier' && this.type !== 'dummy') this.breakFree();
@@ -41,6 +43,8 @@ export class Enemy {
   }
 
   update(dt) {
+    if (this.alive && this.bank !== undefined && this.sta > G.time && !this.boss) { G.fx.el.onFoe(this, dt); return true; } if (this.bank > 0 && !(this.sta > G.time) && this.alive) { const d = this.bank * 1.2, o = this.bankO || {}; this.bank = 0; G.fx.ring(this.pos, 3.5, G.fx.el.hot.time, 0.25); this.damage(d, { ...o, special: true, heavy: true, knock: Math.max(24, o.knock || 0), up: 9 }); }
+    if (this.root > G.time && !this.boss) { this.vel.x = this.vel.z = 0; if (this.vel.y > 0) this.vel.y = 0; if (this.state !== 'hurt') { this.state = 'hurt'; this.stun = 0; this.jug = 0; } this.stun = Math.max(this.stun, 0.1); this.threat = 0; }
     this.t += dt; this.showHp -= dt; if (this.pup) this.pup.fade = this.alive ? Math.min(1, this.pup.fade + dt * 4) : 1 - this.t / 0.55; else { this.fade = this.alive ? Math.min(1, this.fade + dt * 4) : 1 - this.t / 0.5; this.flash = damp(this.flash, 0, 24, dt); }
     if (!this.alive) { this.vel.y -= 30 * dt; G.city.move(this.pos, this.vel, this.r, this.h, dt, this.hit); this.spinA += dt * 13; this.pose(dt); return this.t < 0.55; }
     if (this.burn > 0) { this.burn -= dt; this.bt = (this.bt || 0) - dt; if (this.bt <= 0) { this.bt = 0.4; this.hp -= this.burnD; this.showHp = 2; G.ui.num(this.pos, this.burnD, false, 'fire'); if (this.hp <= 0) { this.die({}); return true; } } }

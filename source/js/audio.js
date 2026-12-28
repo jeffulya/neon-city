@@ -39,6 +39,9 @@ export class Sound {
       case 'release': this.hiss(500, 1700, 0.2, 0.17, 1); break;
       case 'perfect': [660, 990, 1320].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.22, 0.14, i * 0.035)); this.hiss(900, 5200, 0.25, 0.16); break;
       case 'dodge': this.tone('sine', 1500, 240, 0.5, 0.24); this.tone('triangle', 2200, 520, 0.4, 0.1); this.hiss(6200, 400, 0.5, 0.2, 0.8); break;
+      case 'beat': this.tone('sine', 120 * p, 38, 0.26, 0.55); this.tone('square', 240 * p, 120 * p, 0.05, 0.05); this.hiss(900 * p, 200, 0.07, 0.12, 1); break;
+      case 'tick': this.tone('square', 1900 * p, 1700 * p, 0.018, 0.05); this.tone('sine', 3200 * p, 2600 * p, 0.03, 0.04); break;
+      case 'vine': this.hiss(700, 2600, 0.24, 0.16, 1.4); this.tone('triangle', 140, 420, 0.2, 0.12); break;
       case 'squish': this.tone('sine', 520 * p, 150 * p, 0.07, 0.16); this.hiss(2100 * p, 500, 0.05, 0.11, 1.2); break;
       case 'bite': this.tone('sawtooth', 190, 90, 0.05, 0.07); this.hiss(3200, 1500, 0.04, 0.07, 2); break;
       case 'tier': this.tone('sine', 330 * p, 660 * p, 0.2, 0.2); this.tone('triangle', 660 * p, 1320 * p, 0.24, 0.12, 0.03); break;

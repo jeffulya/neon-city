@@ -58,7 +58,7 @@ body:not([data-dev=touch]) #touch{display:none}
 .title{margin:auto 0;padding-left:max(30px,5vw)}
 .row{display:flex;flex-wrap:wrap;gap:10px}
 .btn{min-height:48px;padding:8px 24px;font-size:21px;font-weight:700;background:#ffffff1f;transform:skewX(-10deg);transition:background .1s}.btn>*{display:block;transform:skewX(10deg)}
-.btn:hover,.btn:focus-visible{background:#ffffff3d}.btn.main{background:var(--pink);font-size:25px;padding:9px 38px}.btn.main:hover,.btn.main:focus-visible{background:#ff5a99}.btn.sm{min-height:44px;font-size:18px;padding:6px 16px}.btn[aria-pressed=true]{background:var(--hero);color:#07102a}
+.btn:hover,.btn:focus-visible{background:#ffffff3d}.btn.main{background:var(--pink);font-size:25px;padding:9px 38px}.btn.main:hover,.btn.main:focus-visible{background:#ff5a99}.btn.sm{min-height:44px;font-size:18px;padding:6px 16px}.lab .row{gap:6px;margin:5px 0 11px;flex-wrap:wrap}.lab .btn{border-bottom:3px solid var(--c0,transparent)}.lab .lead{min-height:3.2em}.btn[aria-pressed=true]{background:var(--hero);color:#07102a}
 .cards{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:12px;margin-top:12px}
 .pick{--k:#fff;text-align:left;padding:14px 15px 13px;background:#14123af2;display:flex;flex-direction:column;min-height:172px;transition:transform .1s,background .1s;border-top:7px solid var(--k)}
 .pick:hover,.pick:focus-visible{background:#262260;transform:translateY(-5px);outline-color:var(--k)}

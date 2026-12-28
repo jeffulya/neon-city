@@ -1,6 +1,7 @@
 // What each stage asks for, how enemies arrive, and when it ends.
 import { V, G, THREE, clamp, rand, pick, hlen } from './util.js';
 import { Enemy } from './enemies.js';
+import { Brood } from './swarm.js';
 import { Rival, Serpent, Colossus } from './bosses.js';
 import { C } from './fx.js';
 import { PITCH } from './city.js';
@@ -10,24 +11,24 @@ export const PLAN = [
   { kind: 'clear', name: 'First blood', quota: 24, cap: 8, mix: { runner: 5, drone: 1 }, par: 84, n: 7, theme: 'neon' },
   { kind: 'chase', name: 'Catch the couriers', targets: 2, cap: 3, mix: { runner: 3, drone: 1 }, time: 162, par: 84, n: 9, theme: 'neon' },
   { kind: 'collect', name: 'Lost signal', shards: 34, need: 22, relics: 2, cap: 4, mix: { runner: 4, drone: 2 }, par: 154, n: 9, theme: 'neon' },
-  { kind: 'swarm', name: 'The swarm', quota: 700, live: 230, par: 75, n: 7, theme: 'neon' },
+  { kind: 'swarm', name: 'The swarm', broods: 3, live: 260, tough: 0.05, par: 90, n: 7, theme: 'neon' },
   { kind: 'clear', name: 'Rooftop brawl', quota: 40, cap: 10, mix: { runner: 5, drone: 2, blade: 1 }, elite: 1, par: 114, n: 7, theme: 'neon' },
   { kind: 'boss', name: 'Vanta', boss: 'rival', cap: 0, par: 120, n: 7, theme: 'neon' },
   { kind: 'clear', name: 'Heavy company', quota: 46, cap: 11, mix: { runner: 5, drone: 2, brute: 1.4 }, elite: 1, par: 120, n: 7, theme: 'acid' },
   { kind: 'escape', name: 'Outrun the Leviathan', gates: 17, cap: 2, mix: { drone: 1 }, par: 86, n: 11, theme: 'acid' },
   { kind: 'clear', name: 'Blade gang', quota: 54, cap: 12, mix: { runner: 4, drone: 2, blade: 2.5, brute: 0.6 }, elite: 2, par: 138, n: 7, theme: 'acid' },
   { kind: 'boss', name: 'The Leviathan', boss: 'serpent', cap: 2, mix: { drone: 1, runner: 1 }, par: 156, n: 9, theme: 'acid' },
-  { kind: 'clear', name: 'Lockdown', quota: 62, cap: 13, mix: { runner: 4, drone: 3, blade: 2.5, brute: 1.6 }, elite: 2, par: 150, n: 7, theme: 'royal' },
+  { kind: 'clear', name: 'Lockdown', quota: 62, cap: 13, mix: { runner: 4, drone: 3, blade: 2.5, brute: 1.6 }, elite: 2, brood: 1, par: 150, n: 7, theme: 'royal' },
   { kind: 'collect', name: 'City of secrets', shards: 50, need: 32, relics: 3, cap: 5, mix: { runner: 3, drone: 2, blade: 2, brute: 0.6 }, par: 224, n: 11, theme: 'royal' },
-  { kind: 'swarm', name: 'The flood', quota: 1400, live: 330, cap: 3, mix: { runner: 2, blade: 1 }, par: 125, n: 7, theme: 'royal' },
+  { kind: 'swarm', name: 'The flood', broods: 5, live: 420, tough: 0.16, cap: 3, mix: { runner: 2, blade: 1 }, par: 150, n: 7, theme: 'royal' },
   { kind: 'chase', name: 'No one gets away', targets: 4, cap: 5, mix: { runner: 2, blade: 2, drone: 1 }, time: 202, par: 133, n: 9, theme: 'royal' },
-  { kind: 'clear', name: 'The whole city', quota: 76, cap: 15, mix: { runner: 4, drone: 3, blade: 3, brute: 2 }, elite: 3, par: 180, n: 9, theme: 'royal' },
+  { kind: 'clear', name: 'The whole city', quota: 76, cap: 15, mix: { runner: 4, drone: 3, blade: 3, brute: 2 }, elite: 3, brood: 2, par: 180, n: 9, theme: 'royal' },
   { kind: 'boss', name: 'The Colossus', boss: 'colossus', cap: 3, mix: { runner: 2, drone: 1 }, par: 204, n: 9, arena: 2, theme: 'royal' },
 ];
 { let c = 0; for (const p of PLAN) { p.lv = c; if (p.kind !== 'swarm') c++; } }
-export function swarmPlan(w) { return { kind: 'swarm', name: ['First wave', 'The nest wakes', 'Red tide', 'No ground left', 'The flood'][w] || `Wave ${w + 1}`, quota: 600 + w * 200, live: Math.min(390, 210 + w * 35), cap: w > 1 ? Math.min(6, w) : 0, mix: { runner: 3, blade: 1 + w * 0.2, brute: w > 3 ? 0.7 : 0 }, par: 68 + w * 17, n: 7, theme: ['neon', 'royal', 'acid'][w % 3] }; }
+export function swarmPlan(w) { return { kind: 'swarm', name: ['First wave', 'The nest wakes', 'Red tide', 'No ground left', 'The flood'][w] || `Wave ${w + 1}`, broods: Math.min(7, 3 + w), live: Math.min(560, 240 + w * 70), tough: Math.min(0.4, 0.05 + w * 0.06), cap: w > 1 ? Math.min(6, w) : 0, mix: { runner: 3, blade: 1 + w * 0.2, brute: w > 3 ? 0.7 : 0 }, par: 85 + w * 22, n: 7, theme: ['neon', 'royal', 'acid'][w % 3] }; }
 export const KIND = {
-  swarm: ['Survive the swarm', 'Any hit kills. Do not stand still.'],
+  swarm: ['Survive the swarm', 'Kill the mothers or it keeps growing.'],
   clear: ['Knock out everyone', 'Finish fast for a better reward.'],
   chase: ['Run them down', 'They tire after every burst of speed. Dash to close the gap.'],
   collect: ['Search the city', 'Shards line the rails, walls and rooftops.'],
@@ -45,7 +46,7 @@ export function endlessPlan(w) {
   return { kind: 'clear', name: `Wave ${w + 1}`, quota: 20 + w * 5, cap: Math.min(15, 6 + (w * 0.7 | 0)), mix: { runner: 5, drone: 1 + w * 0.25, blade: w > 1 ? 0.8 + w * 0.2 : 0, brute: w > 2 ? 0.6 + w * 0.15 : 0 }, elite: w > 1 ? 1 + ((w / 4) | 0) : 0, par: 55 + w * 7, n: 7, theme: ['neon', 'acid', 'royal'][((w / 5) | 0) % 3] };
 }
 
-const a = V(), b = V(), m = V();
+const a = V(), b = V(), m = V(), MAXS = () => (G.low ? 260 : 640);
 export class Stage {
   constructor(plan, idx) {
     idx = plan.lv ?? idx;
@@ -100,13 +101,15 @@ export class Stage {
   // Which way the course goes after ring i: -1 left, 0 straight on, 1 right.
   turnAt(i) { const g = this.gates, p = g[i - 1] || this.start0 || G.player.pos, q = g[i], n = g[i + 1]; if (!q || !n) return 0; const ax = q.x - p.x, az = q.z - p.z, bx = n.x - q.x, bz = n.z - q.z, c = (ax * bz - az * bx) / ((Math.hypot(ax, az) || 1) * (Math.hypot(bx, bz) || 1)); return c > 0.5 ? 1 : c < -0.5 ? -1 : 0; }
   around(min, max) { const P = G.player, f = hlen(P.vel) > 5 ? Math.atan2(P.vel.x, P.vel.z) : G.cam.yaw; for (let i = 0; i < 14; i++) { const q = f + rand(-1.3, 1.3) * (i > 6 ? 2.4 : 1), r = rand(min, max), x = P.pos.x + Math.sin(q) * r, z = P.pos.z + Math.cos(q) * r; const y = G.city.floor(x, z); if (y > P.pos.y + 32 && i < 12) continue; return V(x, y + 2, z); } return G.city.spot(P.pos.x, P.pos.z, V()); }
+  hatch(at, i) { const k = (1 + (this.k - 1) * 0.6) * G.diff.hp; const e = new Brood(at, 620 * k, i); G.enemies.push(e); G.fx.line(at, a.copy(at).setY(at.y + 80), 1, C.orange, 1); return e; }
   add(type, pos, o = {}) { const e = new Enemy(type, pos, { hpK: this.k, dmgK: this.dk, ...o }); G.enemies.push(e); if (e.fly) e.pos.y += 8; a.copy(e.pos); G.fx.ring(a, 5, type === 'courier' ? C.gold : C.red, 0.4); G.fx.line(a, b.copy(a).setY(a.y + 60), 0.6, C.red, 0.8); return e; }
   place(e) { const p = this.around(40, 75); e.pos.copy(p); if (e.fly) e.pos.y += 8; e.vel.set(0, 0, 0); e.climb = false; e.state = 'spawn'; e.t = 0; if (e.pup) e.pup.fade = 0; else e.fade = 0; G.fx.ring(e.pos, 5, C.red, 0.4); }
   pickType() { const m = Object.entries(this.p.mix || { runner: 1 }).filter((x) => x[1] > 0); let r = Math.random() * m.reduce((s, x) => s + x[1], 0); for (const [k, w] of m) if ((r -= w) <= 0) return k; return m[0][0]; }
 
   update(dt) {
     if (this.done) return; this.t += dt; const p = this.p, P = G.player; let alive = 0; for (const e of G.enemies) if (e.alive && !e.mite && !e.boss && e.type !== 'courier' && e.type !== 'dummy') alive++;
-    if (p.kind === 'swarm') { const S = G.swarm, max = Math.min(p.live, G.low ? 170 : 999), left = p.quota - this.kills - S.n; if ((this.wT = (this.wT ?? 0.4) - dt) <= 0 && left > 0 && S.n < max) { this.wT = S.n < max * 0.4 ? 0.4 : 1.1; const at = this.around(this.t < 3 ? 26 : 30, 52); S.spawn(at.setY(G.city.floor(at.x, at.z)), Math.min(left, max - S.n, 34 + ((Math.random() * 16) | 0))); if (Math.random() < 0.3) G.snd.play('warn', 0.5); } if (this.kills >= p.quota) this.finish(); }
+    if (p.kind === 'swarm') { const S = G.swarm; S.tough = p.tough; S.cap = Math.min(MAXS(), (p.live + this.t * 2.4 + S.rage * 45) | 0); if (!this.bs) { this.bs = true; const q0 = G.cam.yaw; for (let i = 0; i < p.broods; i++) { const g = q0 + (i / p.broods) * 6.283 + rand(-0.4, 0.4) * (i ? 1 : 0.5), r = i ? rand(48, 75) : 42; let at = null; for (let k = 0; k < 24; k++) { const x = P.pos.x + Math.sin(g + k * 0.22) * (r + k), z = P.pos.z + Math.cos(g + k * 0.22) * (r + k); if (G.city.floor(x, z) < 1) { at = V(x, 0, z); break; } } this.hatch(at || G.city.spot(P.pos.x + 30, P.pos.z + 30, V()), i); } S.spawn(this.around(26, 40).setY(0.2), 60); } if (!this.done && this.bs && !G.enemies.some((e) => e.brood && e.alive) && !S.doom.length) this.finish(); }
+    if (p.brood && !this.done) { const S = G.swarm; S.tough = 0.08; S.cap = Math.min(MAXS(), 110); const need = ((this.bn || 0) + 1) / (p.brood + 1); if ((this.bn || 0) < p.brood && this.kills > p.quota * need * 0.8) { this.bn = (this.bn || 0) + 1; const at = this.around(38, 60); at.y = G.city.floor(at.x, at.z); this.hatch(at, 0); G.ui.pop('A brood mother is here', 'red'); } }
     if (p.cap) { // squads arrive a swing or two away, so you travel between fights
       this.sT -= dt; const clear = p.kind === 'clear', left = clear ? p.quota - this.kills - alive : 99;
       if (left > 0 && alive < p.cap && (this.sT <= 0 || (clear && alive < 2 && this.sT < 6.4))) {
@@ -125,15 +128,15 @@ export class Stage {
   }
   onKill(e) {
     if (e.type === 'courier') { this.caught++; G.ui.pop(`Caught ${this.caught} of ${this.p.targets}`, 'gold'); G.run.hp = Math.min(G.player.st.maxHp, G.run.hp + 8); return; } if (e === this.boss) { this.bossDown(e); return; } if (this.done || this.p.kind === 'free') return;
-    this.kills++; if (e.mite) { if (this.kills % 75 === 40 && G.pups.length < 3) this.pT = Math.min(this.pT, 0.01); if (this.p.kind === 'swarm' && this.kills === this.p.quota) G.slowmo(0.2, 1); return; } if (this.p.kind === 'swarm') this.kills--; if ((this.kills % 9 === 4 || e.type === 'brute') && G.pups.length < 3 && !e.elite) this.pT = Math.min(this.pT, 0.01); if (this.p.kind === 'clear' && this.kills === this.p.quota) G.slowmo(0.2, 0.9); if (e.elite) { G.pickups.push({ pos: e.pos.clone(), t: 0 }); }
+    this.kills++; if (e.brood) { if (this.p.kind !== 'swarm') this.kills--; else this.bk = (this.bk || 0) + 1; return; } if (e.mite && this.p.kind !== 'swarm') { this.kills--; return; } if (e.mite) { if (this.kills % 75 === 40 && G.pups.length < 3) this.pT = Math.min(this.pT, 0.01); return; } if (this.p.kind === 'swarm') this.kills--; if ((this.kills % 9 === 4 || e.type === 'brute') && G.pups.length < 3 && !e.elite) this.pT = Math.min(this.pT, 0.01); if (this.p.kind === 'clear' && this.kills === this.p.quota) G.slowmo(0.2, 0.9); if (e.elite) { G.pickups.push({ pos: e.pos.clone(), t: 0 }); }
   }
   bossDown() { G.slowmo(0.15, 1.6); this.finish(2.6); }
-  finish(wait = 1.5) { if (this.done) return; this.done = true; if (this.hunter) { this.hunter.alive = false; this.hunter.dt = 0; } G.orbs.length = G.items.length = G.pups.length = 0; for (const e of G.enemies) if (e.alive && !e.boss) { e.hp = 0; e.elite = false; e.alive = false; e.t = 0; e.vel.set(rand(-8, 8), 12, rand(-8, 8)); e.threat = 0; } G.snd.play('clear'); G.player.inv = 9; G.cleared(wait); }
+  finish(wait = 1.5) { if (this.done) return; this.done = true; if (this.hunter) { this.hunter.alive = false; this.hunter.dt = 0; } G.orbs.length = G.items.length = G.pups.length = 0; for (const e of G.enemies) if (e.alive && (!e.boss || e.brood)) { e.hp = 0; e.elite = false; e.alive = false; e.t = 0; e.vel.set(rand(-8, 8), 12, rand(-8, 8)); e.threat = 0; } G.snd.play('clear'); G.player.inv = 9; G.cleared(wait); }
   // Where to go right now, and what to do there, in plain words.
   get goal() {
     const P = G.player.pos, near = (L) => L.reduce((m, e) => (!m || e.pos.distanceToSquared(P) < m.pos.distanceToSquared(P) ? e : m), null), k = this.p.kind, foes = G.enemies.filter((e) => e.alive && !e.hidden && !e.mite); if (this.done || k === 'free') return null; if (G.pickups.length) return { p: G.pickups[0].pos, col: '#ffd23f', t: 'Grab the gold reward' };
     if (k === 'clear') { const e = near(foes), n = Math.max(0, this.p.quota - this.kills); return { p: e?.pos, col: '#ff5a4a', t: n === 1 ? 'Knock out the last one' : `Knock out ${n} more enemies` }; }
-    if (k === 'swarm') { const n = Math.max(0, this.p.quota - this.kills); return { p: G.swarm.n ? G.swarm.c : null, col: '#ff5a4a', t: G.swarm.on > 4 ? 'Shake them off: dash or swing' : `Wipe out ${n} more` }; }
+    if (k === 'swarm') { const n = Math.max(0, this.p.quota - this.kills); void n; const B = G.enemies.filter((e) => e.brood && e.alive), m = near(B); return { p: m?.pos, col: '#ffd23f', t: G.swarm.on > 4 ? 'Shake them off: dash or swing' : `Kill the brood mother${B.length > 1 ? `s. ${B.length} left` : ''}` }; }
     if (k === 'chase') { const L = foes.filter((e) => e.type === 'courier'), e = near(L), n = this.p.targets - this.caught; return { p: e?.pos, col: '#ffd23f', t: `Catch the gold courier${n > 1 ? `s. ${n} to go` : ''}` }; }
     if (k === 'collect') { const q = this.nextItem(), n = this.p.need - this.got, m = this.p.relics - this.relics; return { p: q?.pos, col: q?.relic ? '#ffd23f' : '#5ff2ff', t: n > 0 ? `Collect ${n} more blue shards` : `Find the ${m > 1 ? `${m} gold relics` : 'last gold relic'} on the rooftops` }; }
     if (k === 'escape') return { p: this.gates[this.gi], col: '#5dff9b', t: `Reach the green ring. ${this.p.gates - this.gi} to go` };
@@ -142,7 +145,8 @@ export class Stage {
   }
   // Shown at the top of the screen.
   hud() {
-    const p = this.p; if (p.kind === 'clear' || p.kind === 'swarm') return { main: `${Math.max(0, p.quota - this.kills)}`, sub: '', k: this.kills / p.quota, time: this.t, par: p.par };
+    const p = this.p; if (p.kind === 'swarm') { const B = G.enemies.filter((e) => e.brood && e.alive), T = p.broods; return { main: '', sub: `${G.swarm.n} in the swarm${G.swarm.n >= G.swarm.cap * 0.95 ? '' : ' and growing'}`, k: 1 - B.reduce((s, e) => s + e.hp / e.max, 0) / T, time: this.t, par: p.par }; }
+    if (p.kind === 'clear') return { main: `${Math.max(0, p.quota - this.kills)}`, sub: '', k: this.kills / p.quota, time: this.t, par: p.par };
     if (p.kind === 'chase') return { main: `${this.caught}/${p.targets}`, sub: this.over ? 'Overtime: you are losing health' : '', k: clamp(1 - this.t / p.time, 0, 1), time: Math.max(0, p.time - this.t), warn: p.time - this.t < 15 };
     if (p.kind === 'collect') return { main: `${Math.min(this.got, p.need)}/${p.need}`, sub: `${this.relics} of ${p.relics} relics found`, k: (Math.min(1, this.got / p.need) * 2 + this.relics / p.relics) / 3, time: this.t, par: p.par };
     if (p.kind === 'escape') return { main: `${this.gi}/${p.gates}`, sub: `It is ${Math.max(0, Math.round(this.hunter.pos.distanceTo(G.player.pos) / 3) * 3)} m behind you`, k: this.gi / p.gates, time: this.t, par: p.par };
