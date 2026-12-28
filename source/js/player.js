@@ -63,7 +63,7 @@ export class Player extends Powers {
     this.predict(); this.pose(dt); this.effects(dt);
     if (P.y < -20) P.y = 5;
   }
-  go(s) { this.state = s; this.t = 0; }
+  go(s) { if (s !== 'air') this.glide = false; this.state = s; this.t = 0; }
   // The only way a move hands speed back: along the stick, as far as the stick is pushed. No stick, no drift.
   carry(max = 1.5, up) { const S = this.st, k = this.mag > 0.1 ? this.mag : 0, s = clamp(this.saved, S.run * 0.8, S.run * max) * k; this.vel.set(this.wish.x * s, up ?? this.vel.y, this.wish.z * s); }
   keep() { return Math.min(hlen(this.vel), this.st.swing * 1.1); }
@@ -87,7 +87,8 @@ export class Player extends Powers {
   jump(power = 22.5, trick) { this.buf.jump = 0; this.vel.y = power * this.st.mv.jump; this.coy = 0; this.go('air'); this.wait = 0.17; this.jumpT = 0; this.pup.start(trick || 'leap', Math.random() < 0.5 ? 1 : -1); G.snd.play('jump'); this.pup.poke(UP, 0.45); a.copy(this.pos).y -= this.h; G.fx.ring(a, 2.6, C.hero, 0.28); G.tut?.('jump'); }
 
   air_(dt) {
-    const v = this.vel, S = this.st; this.coy -= dt; v.y -= (v.y > 0 ? (this.heldJ || this.held ? GRAV * 0.88 : GRAV * 1.3) : GRAV) * S.mv.grav * dt * (this.chg && this.chg.t > 0.2 ? 0.45 : 1); if (this.chg && this.chg.t > 0.2 && v.y < -4) v.y = damp(v.y, -4, 7, dt); // gathering power holds her up if (this.pos.y > G.city.maxH + 25) v.y -= 40 * dt; if (this.held && !this.heldG) v.y -= 26 * this.tall * dt; this.glide = this.heldG && v.y < 2 && this.t > 0.22 && !G.city.near(this.pos.x, this.pos.z, 1, this.pos.y - 3, this.pos.y); if (this.glide) { v.y = damp(v.y, -5.5, 7, dt); const gs = hlen(v); if (gs < S.run * 1.15 && this.mag > 0.1) { v.x += this.wish.x * 40 * dt; v.z += this.wish.z * 40 * dt; } G.tut?.('glide'); } if (v.y < -62) v.y = -62;
+    const v = this.vel, S = this.st; this.coy -= dt; v.y -= (v.y > 0 ? (this.heldJ || this.held ? GRAV * 0.88 : GRAV * 1.3) : GRAV) * S.mv.grav * dt * (this.chg && this.chg.t > 0.2 ? 0.45 : 1); if (this.chg && this.chg.t > 0.2 && v.y < -4) v.y = damp(v.y, -4, 7, dt); // gathering power holds her up
+    if (this.pos.y > G.city.maxH + 25) v.y -= 40 * dt; this.glide = this.heldG && v.y < 2 && this.t > 0.22 && !G.city.near(this.pos.x, this.pos.z, 1, this.pos.y - 3, this.pos.y); if (this.glide) { v.y = damp(v.y, -5.5, 13, dt); const gs = hlen(v); if (gs < S.run * 1.15 && this.mag > 0.1) { v.x += this.wish.x * 40 * dt; v.z += this.wish.z * 40 * dt; } G.tut?.('glide'); } if (v.y < -62) v.y = -62;
     if (this.mag > 0.1) { const s = hlen(v), top = S.run * 1.1 * this.speedK, cap = Math.max(damp(s, top, this.held ? 0.12 : 0.5, dt), top * this.mag); { const s1 = hlen(v), al = s1 > 1 ? (v.x * this.wish.x + v.z * this.wish.z) / s1 : 1, q = (al < 0.2 && !this.held ? 1.7 : 1) * 88 * S.mv.air; v.x += this.wish.x * q * this.mag * dt; v.z += this.wish.z * q * this.mag * dt; if (al < -0.2 && !this.held) { const e2 = Math.exp(-3 * dt); v.x *= e2; v.z *= e2; } } const n = hlen(v); if (n > cap) { v.x *= cap / n; v.z *= cap / n; } this.steer(5.5, dt); } else if (!this.held) { const k = Math.exp(-1.9 * dt); v.x *= k; v.z *= k; }
     const H = G.city.move(this.pos, v, this.r, this.h, dt, this.hit);
     if (H.ground) { this.land(); return; }
@@ -97,7 +98,7 @@ export class Player extends Powers {
     if (this.held && this.wait <= 0 && this.lines > 0 && v.y < clamp(5 - (this.pos.y - 18) * 0.85, -48, 5) && this.canAnchor()) this.startSwing();
   }
   land() {
-    const on = this.hit.on, fall = this.hit.fall; if (on?.soft && fall > 16 && !this.dead && this.state !== 'slam') return this.bounce(on, fall); this.landT = 0.2; if (this.air > 0.7 && hlen(this.vel) > 19) this.pup.start('roll'); else this.pup.trick = null; this.pup.poke(UP, -0.35 - Math.min(0.35, this.air * 0.25)); if (this.air > 0.8) { a.copy(this.pos).y -= this.h; G.fx.ring(a, 3, C.hero, 0.3); G.fx.burst(a, C.hero, 6, 9, { life: 0.3 }); G.shake = Math.max(G.shake, 0.12 * this.st.mv.land); } if ((this.st.mv.land > 1.3 || this.st.sound) && this.air > 0.75) this.crash(); this.touch(); this.go('ground'); }
+    const on = this.hit.on, fall = this.heldJ ? Math.max(this.hit.fall, 18) : this.hit.fall; if (on?.soft && fall > 16 && !this.dead && this.state !== 'slam') return this.bounce(on, fall); this.landT = 0.2; if (this.air > 0.7 && hlen(this.vel) > 19) this.pup.start('roll'); else this.pup.trick = null; this.pup.poke(UP, -0.35 - Math.min(0.35, this.air * 0.25)); if (this.air > 0.8) { a.copy(this.pos).y -= this.h; G.fx.ring(a, 3, C.hero, 0.3); G.fx.burst(a, C.hero, 6, 9, { life: 0.3 }); G.shake = Math.max(G.shake, 0.12 * this.st.mv.land); } if ((this.st.mv.land > 1.3 || this.st.sound) && this.air > 0.75) this.crash(); this.touch(); this.go('ground'); }
   // Mushroom caps give way, then throw you back up. Hold Jump to go higher.
   bounce(b, fall) {
     const up = Math.min(46, (fall * 0.74 + (this.held || this.heldJ ? 13 : 2)) * (b.soft || 1)), v = this.vel; v.y = up; const s = hlen(v); if (s > 4 && s < 34) { v.x *= 1.12; v.z *= 1.12; } G.city.hop?.(b, this.pos, Math.min(1.5, fall * 0.05)); a.copy(this.pos).y -= this.h; G.fx.ring(a, 4 + up * 0.12, this.color(), 0.4); G.fx.burst(a, C.green, 14, 12, { life: 0.8, drag: 2 }); G.snd.play('boing', 0.8 + up * 0.012); G.inp.buzz(40, 0.5); this.pup.poke(UP, -0.7); this.touch(); this.pup.start(this.air > 0.9 ? 'gainer' : 'vault'); this.addStyle(0.06, 'bounce'); this.go('air'); this.wait = 0.16;
