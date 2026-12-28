@@ -1,6 +1,6 @@
-# Neon City
+# Unstill
 
-A fast swinging beat-em-up for phone and computer. Swing and pull yourself between towers, ride rails, fight on the ground and in mid-air, fire weapon powers, and pick upgrades between stages. There is a full run of fourteen stages, plus Explore, Endless and Practice modes.
+A fast swinging beat-em-up for phone and computer. Swing and pull yourself between towers, ride rails, fight on the ground and in mid-air, fire weapon powers, and pick upgrades between stages. There is a full run of sixteen stages, plus Explore, Swarm, Endless and Practice modes.
 
 **Play:** https://jeffulya.github.io/neon-city/
 

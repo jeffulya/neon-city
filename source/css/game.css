@@ -88,3 +88,5 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hero);margin:0;touch
 #nav svg{width:46px;height:46px}#nav path{fill:none;stroke:currentColor;stroke-width:6.500;stroke-linecap:round;stroke-linejoin:round}#nav b{font-size:27px;min-width:56px;font-variant-numeric:tabular-nums}#nav .n2{width:26px;height:26px;opacity:.75}#nav.turn{background:#3a2c00d8;color:var(--gold)}#nav.turn svg:first-child{animation:nv .35s infinite alternate}@keyframes nv{to{transform:scale(1.18)}}
 
 @media (pointer:fine){#hint{left:50%;max-width:44%}}
+
+.panel.title h1.wm{text-shadow:.045em .012em 0 #a878ff,.09em .024em 0 #ff7a98d0,.135em .036em 0 #ff8a3ab0,.18em .048em 0 #ffd89080,.225em .06em 0 #86e05260}
