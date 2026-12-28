@@ -1,6 +1,6 @@
 // Final picture: smooth edges, light that glows, film-style contrast.
 import { THREE, G } from './util.js';
-import { HASH } from './cityview.js';
+import { HASH } from './glsl.js';
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 export class Post {
   constructor(gl) {

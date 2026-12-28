@@ -2,7 +2,11 @@
 import { MASTER } from './tricks3.js';
 import { match } from './natures.js';
 import { blendMul, blendHit } from './lances.js';
-import { V, G, clamp, damp, dampV, hlen, rand, pick } from './util.js';
+import { remains } from './matter.js';
+import { HOT } from './elem.js';
+import { dress } from './dress.js';
+import { halo, footing, bodyOfEl } from './hybrid.js';
+import { THREE, V, G, clamp, damp, dampV, hlen, rand, pick } from './util.js';
 import { Puppet, POSES, MOVES, FINISH, LAUNCH, SLAM, SPIKE, AIR, AIRFIN, rgb, LEG } from './puppets.js';
 import { C } from './fx.js';
 import { Powers } from './powers.js';
@@ -19,7 +23,7 @@ export class Player extends Powers {
     super(); this.run = run; this.pos = V(0, 3, 0); this.vel = V(); this.r = 0.7; this.h = 1.25; this.hit = {}; this.pup = new Puppet(LOOK()); this.wish = V(); this.face = V(0, 0, 1);
     this.sw = { A: V(), vis: V(), L: 20, t: 0 }; this.wn = V(); this.dashD = V(); this.atk = V(0, 0, 1); this.trail = []; this.tr = new Tricks(this); this.refresh(); this.spawn(V(0, 3, 0));
   }
-  refresh() { this.mt = {};  queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, size: this.st.size, col: rgb({ fire: 0xff7a2a, volt: 0x7f9cff, frost: 0x9fecff, plasma: 0xff5ad0, steam: 0xffc4a8, glass: 0xa8b8ff }[this.st.el] ?? (this.st.el ? parseInt(ELEMENTS[this.st.el].color.slice(1), 16) : 0x9fe4ff), this.st.metal ? 0.25 : 0.5) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
+  refresh() { this.mt = {};  const ye = this.run.elem && this.run.elem2 && [this.run.elem, this.run.elem2].sort().join() === 'earth,volt'; HOT.volt.setRGB(...(ye ? [1, 0.78, 0.16] : VOLT0)); queueMicrotask(() => { this.run.hp = Math.min(this.run.hp, this.st.maxHp); }); this.st = stats(this.run); const l = this.st.w.look; this.pup.look.weapon = l ? { ...l, size: this.st.size, col: rgb({ fire: 0xff7a2a, volt: 0x7f9cff, frost: 0x9fecff, plasma: 0xff5ad0, steam: 0xffc4a8, glass: 0xa8b8ff }[this.st.el] ?? (this.st.el ? parseInt(ELEMENTS[this.st.el].color.slice(1), 16) : 0x9fe4ff), this.st.metal ? 0.25 : 0.5) } : null; this.run.hp = Math.min(this.run.hp, this.st.maxHp); }
   spawn(p, face) {
     this.pos.copy(p); this.vel.set(0, 0, 0); if (face) this.face.copy(face); this.state = 'air'; this.t = 0; this.lines = this.st.lines; this.dashes = this.st.dashes; this.hops = this.st.hops; this.dashT = 0; this.dashCd = 0; this.inv = 0; this.perf = 0; this.buf = {}; this.target = null; this.soft = null; this.ci = 0; this.saved = 0; this.wait = 0; this.heavyCd = 0; this.coy = 0; this.relT = 9; this.sling = false; this.airSw = 0; this.counterT = 0; this.style = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.lastMove = ''; this.stepT = 0; this.dead = false; this.hurtT = -9; this.driveT = 0; this.trail.length = 0; this.air = 0; this.boost = { rage: 0, haste: 0, shield: 0 }; this.dodgeCd = 0; this.dashHit = 0; this.guide = null; this.grindCd = 0; this.glide = false; this.slamHit = 0; this.engage = 0; this.auto = false; this.resetPowers(); this.airS = false; this.airN = 0; this.tapS = -9;
   }
@@ -75,6 +79,7 @@ export class Player extends Powers {
     else { const br = Math.exp(-11 * S.mv.slide * dt); v.x *= br; v.z *= br; }
     v.y = -6; const H = G.city.move(this.pos, v, this.r, this.h, dt, this.hit); this.touch();
     if (H.wall && this.mag > 0.1 && this.wish.x * H.nx + this.wish.z * H.nz < -0.3) { this.onWall(H, Math.max(s, S.run)); return; }
+    if (!H.ground && G.city.world === 'grove') { const f = G.city.floor(this.pos.x, this.pos.z, this.pos.y - this.h + 0.5), g = this.pos.y - this.h - f; if (f > 0 && g < 1) { this.pos.y = f + this.h; H.ground = true; } }
     if (!H.ground) { v.y = 0; this.coy = 0.1; this.go('air'); }
     if (this.buf.jump > 0) this.jump(); else if (this.buf.swing > 0) { this.buf.swing = 0; this.jump(16); this.wait = 0.08; }
     if ((this.stepT -= dt * hlen(v)) < 0 && hlen(v) > 6) { this.stepT = 5.2; G.snd.play('step'); { a.copy(this.pos).y -= this.h - 0.08; if (G.city.rain || S.water || this.pos.y < 2) { G.fx.ring(a, 1.1, G.fx.el.hot.foam, 0.4); for (let i = 0; i < 4; i++) G.fx.spark(a, b.set(rand(-2.4, 2.4), rand(1.5, 3.6), rand(-2.4, 2.4)), G.fx.el.hot.foam, 0.3, 0.035, 1, 0.02, 26); } } if (hlen(v) > 30) { a.copy(this.pos).y -= this.h; G.fx.burst(a, C.hero, 2, 5, { life: 0.3, size: 0.09 }); } }
@@ -91,7 +96,12 @@ export class Player extends Powers {
     if (this.buf.swing > 0 && this.wait <= 0 && this.lines > 0 && this.canAnchor()) { this.buf.swing = 0; this.startSwing(); return; }
     if (this.held && this.wait <= 0 && this.lines > 0 && v.y < clamp(5 - (this.pos.y - 18) * 0.85, -48, 5) && this.canAnchor()) this.startSwing();
   }
-  land() { this.landT = 0.2; if (this.air > 0.7 && hlen(this.vel) > 19) this.pup.start('roll'); else this.pup.trick = null; this.pup.poke(UP, -0.35 - Math.min(0.35, this.air * 0.25)); if (this.air > 0.8) { a.copy(this.pos).y -= this.h; G.fx.ring(a, 3, C.hero, 0.3); G.fx.burst(a, C.hero, 6, 9, { life: 0.3 }); G.shake = Math.max(G.shake, 0.12 * this.st.mv.land); } if ((this.st.mv.land > 1.3 || this.st.sound) && this.air > 0.75) this.crash(); this.touch(); this.go('ground'); }
+  land() {
+    const on = this.hit.on, fall = this.hit.fall; if (on?.soft && fall > 16 && !this.dead && this.state !== 'slam') return this.bounce(on, fall); this.landT = 0.2; if (this.air > 0.7 && hlen(this.vel) > 19) this.pup.start('roll'); else this.pup.trick = null; this.pup.poke(UP, -0.35 - Math.min(0.35, this.air * 0.25)); if (this.air > 0.8) { a.copy(this.pos).y -= this.h; G.fx.ring(a, 3, C.hero, 0.3); G.fx.burst(a, C.hero, 6, 9, { life: 0.3 }); G.shake = Math.max(G.shake, 0.12 * this.st.mv.land); } if ((this.st.mv.land > 1.3 || this.st.sound) && this.air > 0.75) this.crash(); this.touch(); this.go('ground'); }
+  // Mushroom caps give way, then throw you back up. Hold Jump to go higher.
+  bounce(b, fall) {
+    const up = Math.min(46, (fall * 0.74 + (this.held || this.heldJ ? 13 : 2)) * (b.soft || 1)), v = this.vel; v.y = up; const s = hlen(v); if (s > 4 && s < 34) { v.x *= 1.12; v.z *= 1.12; } G.city.hop?.(b, this.pos, Math.min(1.5, fall * 0.05)); a.copy(this.pos).y -= this.h; G.fx.ring(a, 4 + up * 0.12, this.color(), 0.4); G.fx.burst(a, C.green, 14, 12, { life: 0.8, drag: 2 }); G.snd.play('boing', 0.8 + up * 0.012); G.inp.buzz(40, 0.5); this.pup.poke(UP, -0.7); this.touch(); this.pup.start(this.air > 0.9 ? 'gainer' : 'vault'); this.addStyle(0.06, 'bounce'); this.go('air'); this.wait = 0.16;
+  }
   // Heavy elements turn an ordinary landing into a hit.
   crash() { const S = this.st, k = Math.min(1, this.air / 2.2), r = (3.5 + 3.5 * k) * Math.sqrt(Math.max(1.4, S.mv.land)); a.copy(this.pos).y -= this.h * 0.9; const p = a.clone(); G.fx.el.dust(p, r); G.fx.el.scar(p, r * 0.9, 0, 1.1, this.color()); G.fx.ring(p, r, this.color(), 0.35); G.snd.play('big', 0.6); G.inp.buzz(70, 0.8); for (const q of G.enemies.slice()) if (q.alive && !q.hidden && q.pos.distanceTo(p) < r + q.rad) q.damage(S.dmg * (0.5 + 0.7 * k), { dir: w.subVectors(q.pos, p).setY(0).normalize().clone(), knock: 14, up: 12, special: true }); }
 
@@ -157,12 +167,21 @@ export class Player extends Powers {
     let up = Math.max(0, into); if (this.mag > 0.1 && into < 0.35) up = 0.12; d.set(c.x, up, c.z);
     if (this.mag < 0.1) { d.set(0, this.held ? 1 : 0, 0); if (!this.held) { v.x = v.z = 0; v.y = damp(v.y, -14, 4, dt); d.set(0, 0, 0); } }
     if (d.lengthSq() > 0) { d.normalize().multiplyScalar(this.ws); dampV(v, d, 13, dt); }
-    v.addScaledVector(n, -v.dot(n)); const H = G.city.move(P, v, this.r, this.h, dt, this.hit);
+    v.addScaledVector(n, -v.dot(n)); const H = G.city.move(P, v, this.r, this.h, dt, this.hit); if (H.ceil && this.toLip()) return;
         const q = G.city.near(P.x, P.z, this.r + 0.9, P.y - this.h, P.y + this.h * 0.2); if (q) { const nx = G.city.nx, nz = G.city.nz, gap = G.city.nd - this.r; if (gap > 0.01) { P.x -= nx * gap; P.z -= nz * gap; } n.set(nx, 0, nz); this.wb = q; }
     if (this.buf.jump > 0 || this.buf.swing > 0) { this.buf.swing = 0; this.pushOff(1); return; }
     if (!q) { const over = v.y > 4 && this.wb && P.y > this.wb.y1 - 0.8; if (over) { v.y = Math.max(13, v.y * 0.45); v.addScaledVector(n, -Math.max(9, this.ws * 0.5)); G.fx.burst(P, C.hero, 6, 10, { life: 0.3 }); G.snd.play('whoosh'); this.pup.start('vault'); } else v.y += 4; this.go('air'); this.wait = 0.12; return; }
     if (H.ground && v.y <= 0.1 && into < 0.3) { this.go('ground'); return; }
     if ((this.stepT -= dt * v.length()) < 0) { this.stepT = 7; G.snd.play('step'); a.copy(P).addScaledVector(n, -0.6); G.fx.burst(a, C.hero, 2, 5, { life: 0.25, size: 0.08 }); }
+  }
+  // Ran up a stalk into the cap: dash out along the gills, flip around the edge and come down on top.
+  toLip() {
+    const P = this.pos, Ct = G.city, b = Ct.near(P.x, P.z, 0.3, P.y + this.h, P.y + this.h + 1.6); if (!b?.dome) return false; const w = Ct.wrap((b.x0 + b.x1) / 2 - P.x), q = Ct.wrap((b.z0 + b.z1) / 2 - P.z), cx = P.x + w, cz = P.z + q, R = (b.x1 - b.x0) / 2, n = c.set(P.x - cx, 0, P.z - cz); if (n.lengthSq() < 0.01) n.copy(this.wn); n.normalize();
+    const at = (r, y) => V(cx + n.x * r, y, cz + n.z * r), r0 = Math.hypot(P.x - cx, P.z - cz), y0 = P.y; this.lp = [P.clone(), at((r0 + R) / 2, y0 - 0.6), at(R + 2.2, y0 - 0.4), at(R + 3, (b.y0 + b.y1) / 2 + 1.5), at(R * 0.72, b.y1 + 5)]; this.lpD = 0.26 + R * 0.017; this.go('lip'); this.pup.start('gainer'); G.snd.play('whoosh'); this.addStyle(0.12, 'lip'); return true;
+  }
+  lip(dt) {
+    const L = this.lp, u = Math.min(1, this.t / this.lpD), P = this.pos, x = u * 4, i = Math.min(3, x | 0), f = x - i, A = L[Math.max(0, i - 1)], B = L[i], C2 = L[i + 1], D = L[Math.min(4, i + 2)], o = a.copy(P); P.set(0, 0, 0); const f2 = f * f, f3 = f2 * f; P.addScaledVector(A, -0.5 * f3 + f2 - 0.5 * f).addScaledVector(B, 1.5 * f3 - 2.5 * f2 + 1).addScaledVector(C2, -1.5 * f3 + 2 * f2 + 0.5 * f).addScaledVector(D, 0.5 * f3 - 0.5 * f2); if (dt > 0) this.vel.subVectors(P, o).multiplyScalar(1 / dt); this.ghost(0.04, dt);
+    if (u >= 1) { this.touch(); this.vel.multiplyScalar(0.3); if (this.mag > 0.1) { this.vel.x += this.wish.x * 16; this.vel.z += this.wish.z * 16; } this.vel.y = 4; this.go('air'); this.wait = 0.1; }
   }
   pushOff(k) { this.buf.jump = 0; const v = this.vel; c.copy(v).setY(0); v.copy(c).multiplyScalar(0.8).addScaledVector(this.wn, 14 * k); if (this.mag > 0.1) { v.x += this.wish.x * 8.5; v.z += this.wish.z * 8.5; } v.y = 18; this.go('air'); this.wait = 0.16; this.pup.start('cork', Math.random() < 0.5 ? 1 : -1); G.snd.play('jump'); a.copy(this.pos).addScaledVector(this.wn, -this.r); G.fx.ring(a, 3, C.hero, 0.3, this.wn); }
 
@@ -319,7 +338,7 @@ export class Player extends Powers {
       const knock = fin || K === 'whip' || K === 'counter' ? 40 * S.knock : K === 'spike' ? 14 : 11 + hlen(t.vel) * 0.2; q.damage(dmg, { dir: q === t ? dir : b.subVectors(q.pos, this.pos).normalize(), knock, special: sp || fin, auto: this.auto, air: this.airS && !launch, up: launch ? 27 : K === 'spike' || (this.airS && fin) ? -72 : fin ? 10 : this.pos.y - q.floorY > 4 ? 5.5 : 3.5, heavy: big, crit });
       b.copy(q.pos).lerp(this.pos, 0.25); G.fx.burst(b, crit ? C.gold : col, big ? 20 : 9, big ? 26 : 17, { dir, bias: 0.6, life: 0.32, size: 0.13 }); G.fx.glow(b, big ? 4 : 2.5, col, 1); this.element(q, dmg); G.fx.el.hit(S, b, dir, big); if (q.pup) q.pup.poke(dir, big ? 0.75 : -0.42); G.fx.goo(b, q.gooC || q.look?.out || [1, 0.3, 0.2, 0], big ? 12 : 4, big ? 19 : 10, dir, big ? 0.36 : 0.22);
     }
-    blendHit(this, t, fin, S.dmg * m);
+    blendHit(this, t, fin, S.dmg * m); if (S.el) remains(b, dir, S.el, big ? 4 + S.te : 1 + (S.te >> 1), big ? 1.3 : 0.9);
     if (K === 'spike' || (this.airS && fin && t.alive)) t.spiked = true; G.fx.light(b, col, big ? 8 : 4, big ? 22 : 14, big ? 0.42 : 0.22); this.pup.poke(this.atk, big ? 0.4 : 0.22);
     if (launch) this.launchUp = true; G.stop = Math.max(G.stop, big ? 0.13 : 0.062); G.shake = Math.max(G.shake, big ? 0.55 : 0.24); G.cam.punch(this.atk, big ? 0.85 : 0.32); if (big) { G.fovKick = -0.55; G.snd.play('snap'); G.fx.ring(b, 5, C.white, 0.22, this.atk.clone()); } if (K === 'spike' || (this.airS && fin)) { this.vel.y = 18; } G.snd.play(big ? 'big' : S.armed ? 'cut' : 'hit', 1 + this.ci * 0.05); G.inp.buzz(big ? 70 : 28, big ? 0.9 : 0.4); G.snd.heat = Math.min(1, G.snd.heat + 0.035);
     this.touch(); this.combo++; this.comboT = 2.6; this.maxCombo = Math.max(this.maxCombo, this.combo); this.hitN = (this.hitN || 0) + 1; this.addStyle(big ? 0.16 : 0.06, this.move.arc + (fin ? 'f' : '')); if (S.plant) this.tr.heal(0.22 * S.plant * list.length); this.gain(0.011 * list.length * (big ? 1.6 : 1));
@@ -332,7 +351,8 @@ export class Player extends Powers {
   }
   // Set off the trick for this weapon and element, twice if the element is far enough along.
   fire1(base, t, D, big) { const S = this.st; if (!S.el || !t) return; this.tr.trick(S.el, base, t, D * 0.8, big); if (t.mite && !big) return; if (S.te >= 5) this.delay(0.3, () => { const q = t.alive ? t : this.acquire(16); if (q) this.tr.trick(S.el, base, q, D * 0.5, false); }); if (big && G.time - (this.said || -9) > 7) { this.said = G.time; G.ui.pop(G.sigName(S.el, base), 'gold'); } }
-  color() { const S = this.st; return this.driveT > 0 && !this.asc ? C.gold : S.el ? EC[S.el] || (EC[S.el] = new C.red.constructor(ELEMENTS[S.el].color)) : C.hero; }
+  color() { const c = this.color0(), S = this.st; if (S.el) G.fx.mt.know(EC[S.el] || c, S.el); G.fx.hero = { col: c, el: S.el, shape: S.w.id, lv: S.tw }; return c; }
+  color0() { const S = this.st; return this.driveT > 0 && !this.asc ? C.gold : S.el ? EC[S.el] || (EC[S.el] = new C.red.constructor(ELEMENTS[S.el].color)) : C.hero; }
   element(q, dmg, sure) { if (q.mite || G.nm(q) < 0.8) return;
     const S = this.st; if (S.wind && (sure || Math.random() < 0.3) && !q.boss) q.vel.y = Math.max(q.vel.y, sure ? 13 : 7); if (S.water && (sure || Math.random() < 0.4)) { q.wet = G.time + 4; q.chill = Math.max(q.chill, 0.9); } if (S.metal && (sure || Math.random() < 0.35)) { q.frail = G.time + 3.5; if (q.armor > 0) q.armor = Math.max(0.01, q.armor - 0.25); } if (S.earth && (sure || Math.random() < 0.3)) { if (!q.boss) q.stun = Math.max(q.stun || 0, 0.7); G.fx.el.chunks(q.pos, sure ? 5 : 2, 9); } if (sure) { if (S.gravity && !q.boss) { for (const o of G.enemies) if (o !== q && o.alive && !o.boss && !o.hidden && o.pos.distanceTo(q.pos) < 8) { o.vel.addScaledVector(w.subVectors(q.pos, o.pos).normalize(), 15); } } if (S.sound) this.tr.pay('sound', q, dmg * 0.6, this.pos); if (S.shadow) this.tr.pay('shadow', q, dmg * 0.6); if (S.time && q.stasis) q.stasis(0.35 + 0.12 * S.time); if (S.plant) this.tr.root(q, 0.5 + 0.15 * S.plant); if (S.poison) this.tr.venom(q, 3); if (S.fire) { q.burn = 3.4; q.burnD = S.dmg * 0.26 * S.fire; } if (S.frost) { q.freeze ? q.freeze(0.9 + 0.35 * S.frost) : (q.chill = 2); } if (S.volt) { q.shock ? q.shock(0.7 + 0.25 * S.volt) : 0; let n = S.volt; for (const o of G.enemies) if (n > 0 && o !== q && o.alive && !o.hidden && o.pos.distanceTo(q.pos) < 15) { n--; G.fx.bolt(q.pos, o.pos, C.volt); o.damage(dmg * 0.35, { dir: UP, knock: 2, up: 3 }); o.shock?.(0.4); } } return; }
     if (S.fire && Math.random() < 0.2 + 0.15 * S.fire) { q.burn = 3; q.burnD = S.dmg * 0.22 * S.fire; } if (S.frost && Math.random() < 0.18 + 0.14 * S.frost) q.chill = 1.6 + 0.6 * S.frost;
@@ -411,10 +431,17 @@ export class Player extends Powers {
     if (this.glide) for (const h of [this.pup.hand, this.pup.handL]) if (Math.random() < dt * 70) fx.spark(h, c.set(rand(-2, 2), -14, rand(-2, 2)), C.hero, 0.3, 0.13, 3);
     if (this.driveT > 0 && Math.random() < dt * 60) { a.copy(P).add(c.set(rand(-1, 1), rand(-1, 1), rand(-1, 1))); fx.spark(a, c.set(0, 6, 0), C.gold, 0.4, 0.12, 2); } if (this.relT < 0.35 && this.sling && Math.random() < dt * 90) fx.spark(P, c.copy(this.vel).multiplyScalar(0.2), C.gold, 0.4, 0.12, 2);
   }
+  // Ribbons that follow her weapon, hands and feet. Every level adds more, and makes them wider and longer.
+  trails(p, bp) {
+    const S = this.st, F = G.fx.mt.trails, el = S.el, te = S.te, tw = S.tw, v = this.vel.length(), act = ['strike', 'swipe', 'power', 'zip', 'blitz', 'slam', 'dashing'].includes(this.state), go = act || v > 24, L = p.bases || [], w = 0.055 + 0.012 * tw + 0.011 * te, life = (0.15 + 0.022 * tw + 0.026 * te) * (act ? 0.75 : 1.15), k = act ? 0.75 : clamp((v - 22) / 18, 0, 0.75); if (!go || this.dead) return;
+    if (L[0]) F.feed(0, L[0].tip, el, w, life, k); if (L[1]) F.feed(1, L[1].tip, el, w, life, k); else if (tw >= 3 && L[0]) F.feed(1, a.set(0, L[0].y0, 0).applyMatrix4(L[0].m), el, w * 0.7, life * 0.8, k * 0.8);
+    if (act && this.state !== 'dashing' && this.state !== 'zip') return; if (el && te >= 2) F.feed(2, p.footR, el, w * 0.75, life, k * 0.8); if (el && te >= 3) F.feed(3, p.footL, el, w * 0.75, life, k * 0.8); if (el && te >= 4) F.feed(4, p.chest, el, w * 1.3, life * 1.2, k * 0.5);
+    if (el && te >= 5) for (let i = 0; i < te - 4; i++) { const g = G.time * 9 + i * 3.1416; a.copy(this.vel).normalize(); b.crossVectors(a, UP); if (b.lengthSq() < 0.05) b.set(1, 0, 0); b.normalize(); c.crossVectors(b, a); d.copy(bp).addScaledVector(b, Math.cos(g) * 1.5).addScaledVector(c, Math.sin(g) * 1.5); F.feed(5 + i, d, S.els[i % S.els.length], w * 0.8, life * 1.3, k * 0.8); }
+  }
   draw(B, dt) {
     const p = this.pup, bp = this.body(w), dr = this.driveT > 0 && !this.asc, col = dr ? C.gold : C.hero; p.look.out = dr ? GOLD : BLUE; p.look.glow = dr ? GLG : GLB; SKIN(this, p, dt); if (this.hurtT > -0.47 && this.hurtT < 0.2) p.flash = 0.35 + 0.35 * Math.sin(G.real * 40);
-    for (let i = this.trail.length - 1; i >= 0; i--) { const g = this.trail[i]; g.t -= dt; if (g.t <= 0) { this.trail.splice(i, 1); continue; } B.bodies.add('hero', g.m, { a: p.look.col, b: p.look.col2, glow: p.look.glow, rim: g.sh ? [1.1, 0.35, 1.6] : dr ? GOLD : BLUE, fade: g.sh ? Math.min(0.95, g.t * 5) : (g.t / 0.24) ** 1.5 * 0.55, ghost: true }); }
-    p.away = this.away; if (this.state !== 'strike' || this.t / this.dur > 0.62) p.lashTo = this.state === 'power' && this.pw?.k === 'reel' && this.pw.L?.[0] ? this.pw.L[0].pos : null; p.draw(B, bp); b.copy(this.vel); if (b.lengthSq() < 9) b.copy(this.face); b.normalize().negate(); G.fx.cloth(p.neck, this.vel, b, dt, false);
+    for (let i = this.trail.length - 1; i >= 0; i--) { const g = this.trail[i]; g.t -= dt; if (g.t <= 0) { this.trail.splice(i, 1); continue; } B.bodies.add('hero', g.m, { a: p.look.col, b: p.look.col2, glow: p.look.glow, rim: g.sh ? [1.1, 0.35, 1.6] : dr ? GOLD : this.st.el ? [p.look.uGlow[0], p.look.uGlow[1], p.look.uGlow[2], 0.8] : BLUE, fade: g.sh ? Math.min(0.95, g.t * 5) : (g.t / 0.24) ** 1.5 * 0.55, ghost: true }); }
+    p.away = this.away; if (this.state !== 'strike' || this.t / this.dur > 0.62) p.lashTo = this.state === 'power' && this.pw?.k === 'reel' && this.pw.L?.[0] ? this.pw.L[0].pos : null; p.draw(B, bp); if (!this.st.w.look?.parts) { const L = p.bases ||= []; L.length = 2; [p.hand, p.handL].forEach((h, i) => { const o = L[i] ||= { m: new THREE.Matrix4(), tip: V() }, m = p.m[i ? 5 : 8]; o.m.copy(m); o.m.setPosition(h); const s = 1 / (o.m.getMaxScaleOnAxis() || 1) * p.scale; o.m.scale(a.set(s, s, s)); o.y0 = -0.16; o.y1 = 0.2; o.r = 0.12 + 0.05 * (this.st.w.fist || 1); o.tip.copy(h); }); } if (G.state !== 'title') { dress(this, B); this.trails(p, bp); halo(this, B, bp, dt); footing(this, dt); } b.copy(this.vel); if (b.lengthSq() < 9) b.copy(this.face); b.normalize().negate(); G.fx.cloth(p.neck, this.vel, b, dt, false);
     if (this.state === 'swing') { const s = this.sw, h = this.lastSide > 0 ? p.handL : p.hand; void h; G.fx.glow(s.vis, 2.2, this.win ? C.gold : C.hero, 0.8); }
     { const f = G.city.floor(this.pos.x, this.pos.z, this.pos.y), y = this.pos.y - this.h - f, k = clamp(1 - y / 5, 0, 1), c0 = p.look.uGlow; if (k > 0.02) G.fx.floorGlow(this.pos.x, this.pos.z, 2.6 + y * 0.4, 2.6 + y * 0.4, 0, c0[0], c0[1], c0[2], 0.2 * k, f + 0.075); }
     this.drawPowers(B, dt); this.drawSense(p); this.drawMark(); G.fx.lamp(bp, this.boost.rage > 0 ? C.red : dr ? C.gold : C.hero, dr || this.boost.rage > 0 ? 1.6 : 0.5, dr ? 13 : 9);
@@ -429,4 +456,5 @@ export class Player extends Powers {
 // A mastered element turns Overdrive into something of its own.
 const S6 = (S) => (S.te >= 6 && S.el ? S.els.map((k) => MASTER[k][0]).join(' and ') : '');
 const EC = { gravity: C.grav, sound: C.sound, shadow: C.shade, time: C.time, plant: C.leaf, poison: C.tox, wind: C.wind, water: C.water, metal: C.steel, earth: C.earth, fire: C.fire, volt: C.volt, frost: C.frost, plasma: C.plasma, steam: C.steam, glass: C.glass };
+const VOLT0 = HOT.volt.toArray();
 const BLUE = rgb(0x38c8ff, 0.9), GOLD = rgb(0xffb93f, 1.4), GLB = rgb(0x3fe4ff), GLG = rgb(0xffc23f);

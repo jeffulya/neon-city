@@ -1,6 +1,7 @@
 // Random city: layout, collision, ray casting and the single-draw-call city renderer.
 import { V, G, rng, clamp } from './util.js';
 import { drawCity, driveCars } from './cityview.js';
+import { plantGrove, topAt } from './grove.js';
 
 export const PITCH = 64, LOT = 40, STREET = 24;
 const CELL = 32;
@@ -10,6 +11,8 @@ export const THEMES = {
   acid:   { top: 0x020a10, hor: 0x1c464c, fog: 0x10262c, base: 0x474e50, roof: 0x262e30, trimA: 0x1fe0b8, trimB: 0x3a8dff, winA: 0xffcf8a, winB: 0xb0fff0, ground: 0x10181a, sun: 0xdffff6, light: 0, sunC: 0x86b0b0, skyC: 0x12282f, gndC: 0x1e2220, ex: 1.35 },
   royal:  { top: 0x08030f, hor: 0x5e2c44, fog: 0x2a1628, base: 0x544a50, roof: 0x302a30, trimA: 0xff4a9a, trimB: 0x8a6cff, winA: 0xffb06a, winB: 0xffd0e4, ground: 0x18121c, sun: 0xffe0ee, light: 0, sunC: 0xb294b4, skyC: 0x231830, gndC: 0x341c20, ex: 1.35 },
   sunset: { top: 0x2a3a7a, hor: 0xff9058, fog: 0xc07068, base: 0x6a5668, roof: 0x5a4860, trimA: 0xffb46a, trimB: 0xff7a7a, winA: 0xffd090, winB: 0xffb070, ground: 0x2c2430, sun: 0xffe6b0, light: 0.45, sunC: 0xffa060, skyC: 0x5a5a98, gndC: 0x4a2c3c, ex: 0.95 },
+  grove:  { top: 0x04030f, hor: 0x1c5a5e, fog: 0x0f2a34, base: 0x6a5a68, roof: 0x3a2a44, trimA: 0x2affd0, trimB: 0xc65cff, winA: 0xff8a5c, winB: 0x5cc8ff, ground: 0x12241c, sun: 0xc8fff0, light: 0.08, sunC: 0x6fb4b0, skyC: 0x1a2450, gndC: 0x14403a, ex: 1.35, wet: 0.12 },
+  dusk:   { top: 0x2a1a5a, hor: 0xf09a78, fog: 0x5a4a7a, base: 0x8a6a62, roof: 0x5a3a4a, trimA: 0xffd05a, trimB: 0xff5a9a, winA: 0xff7a4a, winB: 0x8a7aff, ground: 0x2a2a1c, sun: 0xffe0b0, light: 0.4, sunC: 0xffb070, skyC: 0x4a5a9a, gndC: 0x3a4440, ex: 0.95, wet: 0.08 },
   day:    { top: 0x2a6ac8, hor: 0xc4dcf0, fog: 0xa8c4dc, base: 0xb8bec8, roof: 0x9aa4b0, trimA: 0xffffff, trimB: 0xe8f0ff, winA: 0x5a7ea0, winB: 0x6a8eb0, ground: 0x565c64, sun: 0xffffff, light: 1, sunC: 0xfff0d8, skyC: 0x6a98cc, gndC: 0x6a6a68, ex: 0.72 },
 };
 
@@ -18,12 +21,12 @@ export class City {
     this.seed = seed;
     this.n = Math.max(13, opt.n || 13); // the city repeats every n blocks, forever in every direction
     this.theme = THEMES[opt.theme] || THEMES.neon;
-    this.arena = opt.arena || 0; this.rain = opt.rain;
+    this.world = opt.world; this.arena = opt.arena || 0; this.rain = opt.rain;
     this.half = (this.n * PITCH) / 2; this.W = this.n * PITCH; this.nc = this.n * 2;
     this.boxes = []; this.deco = [];
     this.grid = new Map();
     this.maxH = 0;
-    this.build();
+    this.top = 0; if (this.world === 'grove') plantGrove(this, rng(this.seed)); else this.build();
     this.index(); this.makeRails(rng(this.seed + 5));
     this.mesh();
   }
@@ -138,7 +141,7 @@ export class City {
   // Highest surface under a point (ignoring anything above y).
   floor(x, z, y = 1e9) {
     let h = 0; const a = this.cell(Math.floor(x / CELL), Math.floor(z / CELL)); x -= this.ox; z -= this.oz;
-    if (a) for (const b of a) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + 0.5 && b.y1 > h && this.edge(b, x, z) < 0) h = b.y1;
+    if (a) for (const b of a) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 > h && this.edge(b, x, z) < 0) { const q = b.dome ? topAt(b, x, z) : b.y1; if (q <= y + 0.5 && q > h) h = q; }
     return h;
   }
 
@@ -150,23 +153,23 @@ export class City {
   // Building closest to swallowing an upright body. Fills this.nd (distance), this.nx, this.nz.
   near(x, z, r, y0, y1) {
     let best = null; this.nd = r; const i1 = Math.floor((x + r) / CELL), j1 = Math.floor((z + r) / CELL);
-    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) { const a = this.cell(i, j); if (!a) continue; const X = x - this.ox, Z = z - this.oz; for (const b of a) if (y0 < b.y1 && y1 > b.y0 && X + r > b.x0 && X - r < b.x1 && Z + r > b.z0 && Z - r < b.z1) { const d = this.edge(b, X, Z); if (d < this.nd) { this.nd = d; best = b; this.nx = this.sx; this.nz = this.sz; } } }
+    for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = Math.floor((z - r) / CELL); j <= j1; j++) { const a = this.cell(i, j); if (!a) continue; const X = x - this.ox, Z = z - this.oz; for (const b of a) if (y0 < b.y1 && y1 > b.y0 && X + r > b.x0 && X - r < b.x1 && Z + r > b.z0 && Z - r < b.z1) { const d = this.edge(b, X, Z); if (d < this.nd) { if (b.dome) { const q = topAt(b, X, Z); if (y0 >= q) continue; this.top = q; } else this.top = b.y1; this.nd = d; best = b; this.nx = this.sx; this.nz = this.sz; } } }
     return best;
   }
   // Move a body (radius r, half height h) and slide along whatever it touches.
   // out: { ground, nx, nz, wall, ceil }
   move(pos, vel, r, h, dt, out) {
-    out.ground = false; out.wall = null; out.nx = out.nz = 0; out.ceil = false; out.step = false; out.impact = 0;
+    out.ground = false; out.wall = null; out.nx = out.nz = 0; out.ceil = false; out.step = false; out.impact = 0; out.on = null; out.fall = 0;
     const sp = vel.length(), n = Math.max(1, Math.ceil((sp * dt) / (r * 0.8))), s = dt / n;
     for (let i = 0; i < n; i++) {
       pos.x += vel.x * s; pos.z += vel.z * s;
       for (let q = 0; q < 3; q++) {
-        const b = this.near(pos.x, pos.z, r, pos.y - h + 0.03, pos.y + h - 0.03); if (!b) break; const nx = this.nx, nz = this.nz, push = r - this.nd + 0.002;
-        if (b.y1 - (pos.y - h) < 1.3 && !this.near(pos.x, pos.z, r, b.y1 + 0.03, b.y1 + h * 2)) { pos.y = b.y1 + h + 0.02; if (vel.y < 0) vel.y = 0; out.step = true; continue; }
+        const b = this.near(pos.x, pos.z, r, pos.y - h + 0.03, pos.y + h - 0.03); if (!b) break; const nx = this.nx, nz = this.nz, push = r - this.nd + 0.002, top = this.top;
+        if (top - (pos.y - h) < (b.dome ? 2.4 : 1.3) && !this.near(pos.x, pos.z, r, top + 0.03 + (b.dome ? 0.7 : 0), top + h * 2)) { pos.y = top + h + 0.02; if (b.dome) out.ground = true, out.on = b; if (vel.y < 0) vel.y = 0; out.step = true; continue; }
         pos.x += nx * push; pos.z += nz * push; const vn = vel.x * nx + vel.z * nz; if (vn < 0) { vel.x -= nx * vn; vel.z -= nz * vn; out.impact = Math.max(out.impact, -vn); } out.wall = b; out.nx = nx; out.nz = nz;
       }
       const f0 = pos.y - h, c0 = pos.y + h; pos.y += vel.y * s; const b = this.near(pos.x, pos.z, r * 0.8, pos.y - h, pos.y + h);
-      if (b) { if (vel.y <= 0 && f0 >= b.y1 - 0.7) { pos.y = b.y1 + h; out.ground = true; vel.y = 0; } else if (vel.y > 0 && c0 <= b.y0 + 0.7) { pos.y = b.y0 - h - 0.002; out.ceil = true; vel.y = 0; } }
+      if (b) { const top = this.top; if (vel.y <= 0 && f0 >= top - (b.dome ? 1.6 : 0.7)) { pos.y = top + h; out.ground = true; out.on = b; out.fall = Math.max(out.fall, -vel.y); vel.y = 0; } else if (vel.y > 0 && c0 <= b.y0 + 0.7) { pos.y = b.y0 - h - 0.002; out.ceil = true; vel.y = 0; } }
       if (pos.y - h < 0) { pos.y = h; if (vel.y < 0) vel.y = 0; out.ground = true; }
     }
     return out;
@@ -184,10 +187,10 @@ export class City {
   nextRail(R, dir) { const q = this.rails.find((x) => x.id === R.id && x.k === (((R.k + dir) % this.n) + this.n) % this.n); return q && this.shift(q, (dir > 0 ? R.b : R.a - PITCH) - q.a, R.oc || 0); }
 
   mesh() { drawCity(this); }
-  update(cam, hero) { if ((this.sN = (this.sN || 0) - 1) < 0) { this.sN = 40; this.sort(cam); } this.U.uTime.value = G.time % 3600; this.U.uCam.value.copy(cam); this.ground.position.set(cam.x, 0, cam.z);  this.U.uHero.value.copy(hero); driveCars(this, cam, G.time % 3600, G.fx); }
+  update(cam, hero) { if ((this.sN = (this.sN || 0) - 1) < 0) { this.sN = 40; this.sort(cam); } this.U.uTime.value = G.time % 3600; this.U.uCam.value.copy(cam); this.ground.position.set(cam.x, 0, cam.z); this.tick?.(cam);  this.U.uHero.value.copy(hero); driveCars(this, cam, G.time % 3600, G.fx); }
   // Nearest buildings are drawn first, so hidden ones cost almost nothing.
   sort(cam) {
-    for (const g of this.geos) { const L = g.list; for (const b of L) { const x = Math.abs(this.wrap((b.x0 + b.x1) / 2 - cam.x)) - (b.x1 - b.x0) / 2, z = Math.abs(this.wrap((b.z0 + b.z1) / 2 - cam.z)) - (b.z1 - b.z0) / 2; b.d = b.kind === 4 ? 1e9 : Math.max(x, 0) ** 2 + Math.max(z, 0) ** 2; } L.sort((a, b) => a.d - b.d); const P = g.attributes.aPos, S = g.attributes.aSize, I = g.attributes.aInfo; L.forEach((b, i) => { P.setXYZ(i, b.x0, b.y0, b.z0); S.setXYZ(i, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0); I.setXYZW(i, b.seed, b.mix, b.kind, b.rad ?? -1); }); P.needsUpdate = S.needsUpdate = I.needsUpdate = true; if (g.near) g.instanceCount = L.filter((b) => b.d < 170 * 170).length; }
+    for (const g of this.geos) { const L = g.list; for (const b of L) { const x = Math.abs(this.wrap((b.x0 + b.x1) / 2 - cam.x)) - (b.x1 - b.x0) / 2, z = Math.abs(this.wrap((b.z0 + b.z1) / 2 - cam.z)) - (b.z1 - b.z0) / 2; b.d = b.kind === 4 || b.far ? 1e9 : Math.max(x, 0) ** 2 + Math.max(z, 0) ** 2; } L.sort((a, b) => a.d - b.d); const LD = g.lod ? L.filter((b) => (b.d < 105 * 105) === (g.lod === 1)) : L; if (g.lod) g.instanceCount = LD.length; const P = g.attributes.aPos, S = g.attributes.aSize, I = g.attributes.aInfo; LD.forEach((b, i) => { P.setXYZ(i, b.x0, b.y0, b.z0); S.setXYZ(i, b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0); this.info ? I.setXYZW(i, ...this.info(b)) : I.setXYZW(i, b.seed, b.mix, b.kind, b.rad ?? -1); }); P.needsUpdate = S.needsUpdate = I.needsUpdate = true; if (g.near) g.instanceCount = L.filter((b) => b.d < 170 * 170).length; }
   }
   dispose() { this.group.traverse((o) => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); this.group.removeFromParent(); }
 

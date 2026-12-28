@@ -2,6 +2,8 @@
 import { THREE, V } from './util.js';
 import { LIGHT, LU } from './body.js';
 import { PITCH } from './city.js';
+import { drawGrove } from './grove.js';
+import { HASH, FOG } from './glsl.js';
 
 // One rounded tower shape. Corner size is set per building, so corners stay round at any size.
 function tower(K, bev) {
@@ -12,15 +14,14 @@ function tower(K, bev) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(B, 3)); g.setIndex(I); return g;
 }
 
-export const HASH = `float h1(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
-  float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-  float n2(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`;
-const FOG = `uniform vec3 uFog,uCam,uHor;uniform float uFar,uW;
-  vec3 fogged(vec3 c,vec3 w){vec3 v=w-uCam;float d=length(v);float f=1.-exp(-pow(d*uFar,1.3)*1.75);f*=mix(1.05,.62,smoothstep(10.,150.,w.y));float g=(1.-exp(-d*.011))*exp(-max(w.y,0.)/16.)*.34;vec3 fc=mix(uFog,uHor,.35+.45*pow(max(dot(v/d,uSunD),0.),3.));f=max(f,smoothstep(uW*.5-120.,uW*.5-24.,max(abs(v.x),abs(v.z)))*.97);return mix(c,fc,clamp(f+g*(1.-f),0.,1.));}`;
+export function uniforms(city) {
+  const T = city.theme, c = (h) => ({ value: new THREE.Color(h) }); return city.U = { uTime: { value: 0 }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uW: { value: city.W }, uFar: { value: 1 / 480 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor), ...LU };
+}
 
 export function drawCity(city) {
+  if (city.world === 'grove') { drawGrove(city, uniforms(city)); return; }
   const T = city.theme, c = (h) => ({ value: new THREE.Color(h) }), grp = city.group = new THREE.Group();
-  const U = city.U = { uTime: { value: 0 }, uCam: { value: V() }, uHero: { value: V() }, uFog: c(T.fog), uBase: c(T.base), uRoof: c(T.roof), uTrimA: c(T.trimA), uTrimB: c(T.trimB), uWinA: c(T.winA), uWinB: c(T.winB), uGround: c(T.ground), uTop: c(T.top), uHor: c(T.hor), uSun: c(T.sun), uDay: { value: T.light }, uHalf: { value: city.half }, uW: { value: city.W }, uFar: { value: 1 / 480 }, uSunD: { value: V(0.55, 0.62, -0.55).normalize() }, uSunC: c(T.sunC), uSkyC: c(T.skyC), uGndC: c(T.gndC), uHorC: c(T.hor), ...LU };
+  const U = uniforms(city);
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: `attribute vec3 aR,aPos,aSize;attribute vec4 aInfo;uniform vec3 uCam;uniform float uW;varying vec3 vN,vW;varying vec3 vU;flat varying vec3 vS,vI;
@@ -132,6 +133,7 @@ function makeCars(U) {
 }
 const PAINT = [[0.5, 0.52, 0.56], [0.04, 0.045, 0.06], [0.42, 0.05, 0.05], [0.07, 0.13, 0.32], [0.55, 0.42, 0.1], [0.62, 0.64, 0.68]], h1 = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 export function driveCars(city, cam, t, fx) {
+  if (!city.cars) { city.traffic = []; return; }
   const C = city.cars; let n = 0; const R = 128, S = 38, half = city.half, seen = []; for (const v of [0, 1]) { const across = v ? cam.z : cam.x, al = v ? cam.x : cam.z; for (let i = Math.ceil((across - R + half) / PITCH); i <= (across + R + half) / PITCH; i++) { const mid = -half + i * PITCH; if (Math.abs(mid - across) > R) continue; for (const [o, d] of [[-8.4, 1], [-3.2, 1], [3.2, -1], [8.4, -1]]) { const id = i * 9.7 + v * 113 + o, sp = 13 + 7 * h1(id), run = t * sp; for (let k = Math.ceil(((al - R) * d - run) / S - (d < 0 ? 7 : 0)); k <= ((al + R) * d - run) / S + (d < 0 ? 7 : 0); k++) { if (h1(k * 1.7 + id) < 0.55) continue; const s = (k * S + run + 14 * h1(k + id)) * d; if (Math.abs(s - al) > R || n >= CARN) continue; const lane = mid + (v ? -o : o); seen.push([v ? s : lane, v ? lane : s, v ? (d > 0 ? Math.PI / 2 : -Math.PI / 2) : d > 0 ? 0 : Math.PI, h1(k * 3.3 + id)]); n++; } } } }
   seen.forEach((c, i) => { C.at.setXYZW(i, c[0], 0, c[1], c[2]); const p = PAINT[(c[3] * PAINT.length) | 0]; C.co.setXYZ(i, ...p); }); C.g.instanceCount = n; C.at.needsUpdate = C.co.needsUpdate = true; city.traffic = seen; if (fx && city.theme.light < 0.9) for (const c of seen) { const s = Math.sin(c[2]), k = Math.cos(c[2]); if (Math.hypot(c[0] - cam.x, c[1] - cam.z) < 100) { fx.floorGlow(c[0] + s * 8, c[1] + k * 8, 3.4, 7.5, c[2], 1, 0.86, 0.66, 0.34); fx.floorGlow(c[0] - s * 3.6, c[1] - k * 3.6, 2.2, 2.6, c[2], 1, 0.05, 0.03, 0.5); } }
 }

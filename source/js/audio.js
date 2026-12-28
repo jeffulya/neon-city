@@ -50,6 +50,7 @@ export class Sound {
       case 'warn': this.tone('square', 880, 880, 0.06, 0.09); this.tone('square', 1170, 1170, 0.08, 0.09, 0.07); break;
       case 'hurt': this.tone('sawtooth', 300, 65, 0.28, 0.38); this.hiss(900, 200, 0.22, 0.5, 0.7); break;
       case 'ko': this.hiss(2600, 160, 0.32, 0.45, 0.7); this.tone('square', 440 * p, 82, 0.2, 0.18); this.tone('sine', 120, 32, 0.28, 0.6); break;
+      case 'boing': this.tone('sine', 130 * p, 420 * p, 0.24, 0.42); this.tone('triangle', 260 * p, 640 * p, 0.2, 0.1); this.hiss(500, 1500, 0.12, 0.1); break;
       case 'step': this.hiss(420 * r, 180, 0.05, 0.1, 1); break;
       case 'orb': this.tone('triangle', 760, 260, 0.22, 0.12); break;
       case 'pick': [523, 659, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, 0.24, 0.13, i * 0.06)); break;
@@ -66,7 +67,7 @@ export class Sound {
 
   // Soundtrack: 16 steps a bar, notes scheduled slightly ahead.
   music(dt) {
-    if (!this.c || this.c.state !== 'running') return; const c = this.c, bpm = { menu: 104, fight: 134, chase: 146, boss: 140 }[this.mode] || 134, st = 60 / bpm / 4;
+    if (!this.c || this.c.state !== 'running') return; const c = this.c, bpm = { menu: 104, fight: 134, chase: 146, boss: 140, calm: 68 }[this.mode] || 134, st = 60 / bpm / 4;
     if (this.next < c.currentTime - 0.3) this.next = c.currentTime + 0.05;
     while (this.next < c.currentTime + 0.12) { this.beat(this.step, this.next - c.currentTime, st); this.next += st; this.step++; }
     this.heat = Math.max(0, this.heat - dt * 0.035);
@@ -75,6 +76,10 @@ export class Sound {
     const i = s % 16, bar = Math.floor(s / 16), act = G.act || 0, D = this.mus, menu = this.mode === 'menu', boss = this.mode === 'boss', heat = menu ? 0 : boss || this.mode === 'chase' ? Math.max(0.75, this.heat) : this.heat + 0.25;
     const root = [45, 43, 41, 40][act % 4], prog = boss ? [0, 0, 1, -2] : [0, -4, 3, -2], ch = prog[bar % 4], f = (n) => 440 * 2 ** ((n - 69) / 12), t0 = Math.max(0, t);
     const minor = [0, 3, 7, 10, 12, 15, 19, 22];
+    if (this.mode === 'calm') { // slow open chords, a few soft bells
+      const R = 45 + [0, 5, -4, 3][bar % 4], CH = [0, 7, 12, 16 - (bar % 4 === 0 || bar % 4 === 1 ? 1 : 0), 19]; if (i === 0) { CH.forEach((k, j) => this.voice('triangle', f(R + k), st * 17, 0.05 - j * 0.005, 900, t0 + j * 0.05, true, 0.9)); this.voice('sine', f(R - 12), st * 15, 0.16, 300, t0, false, 0.5); }
+      const h = Math.abs(Math.sin((bar * 16 + i) * 91.7) * 1e4) % 1; if (i % 2 === 0 && h > 0.58) this.voice('sine', f(R + 24 + [0, 3, 7, 10, 12, 15][(h * 97 | 0) % 6]), st * 5, 0.055, 3000, t0, true, 0.02); return;
+    }
     // bass
     if (!menu ? [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1][i] : i % 4 === 0) { const n = root + ch - 12 + (i % 8 === 6 ? 12 : 0); this.voice('sawtooth', f(n), st * 0.95, 0.24, 260 + 1300 * heat, t0); this.voice('square', f(n - 12), st * 0.9, 0.14, 200, t0); }
     // drums
