@@ -1,10 +1,11 @@
 // Touch, keyboard + mouse, and game controller, merged into one set of controls.
 import { G, clamp } from './util.js';
+import { Pads } from './pad.js';
 
 export class Input {
   constructor(root) {
     this.root = root; this.mx = this.my = 0; this.lx = this.ly = 0; this.keys = new Set(); this.press = {}; this.hold = {}; this.dev = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys';
-    this.rot = false; this.ptr = new Map(); this.stick = null; this.pads = {}; this.nav = []; this.sens = 1; this.invert = false; this.live = false;
+    this.rot = false; this.ptr = new Map(); this.stick = null; this.pads = new Pads(); this.nav = []; this.rep = { q: '', t: 0 }; this.navT = {}; this.scroll = 0; this.sens = 1; this.invert = false; this.live = false;
     this.els = { base: root.querySelector('#stick'), knob: root.querySelector('#knob') };
     this.btns = [...root.querySelectorAll('.tb')].map((el) => ({ el, id: el.dataset.b }));
     addEventListener('keydown', (e) => this.key(e, true)); addEventListener('keyup', (e) => this.key(e, false));
@@ -19,8 +20,10 @@ export class Input {
     if (on) { this.keys.add(e.code); this.setDev('keys'); } else this.keys.delete(e.code);
     const a = Input.MAP[e.code]; if (a && on) this.press[a] = true;
     if (this.live && (a || /^Arrow|^Key[WASD]|Tab/.test(e.code))) e.preventDefault();
-    if (!this.live && on && /^Arrow/.test(e.code)) { this.nav.push(e.code.slice(5).toLowerCase()); e.preventDefault(); }
+    if (!this.live && on) { const q = /^Arrow/.test(e.code) ? e.code.slice(5).toLowerCase() : e.code === 'Enter' || e.code === 'NumpadEnter' || (e.code === 'Space' && e.target.tagName !== 'INPUT') ? 'ok' : ''; if (q) { this.menu(q, 'key'); e.preventDefault(); } }
   }
+  // Some phones report one controller press twice: once as a controller and once as a key. Only the first counts.
+  menu(q, src) { const n = performance.now(), l = this.navT[q]; if (l && l.src !== src && n - l.t < 160) return; this.navT[q] = { src, t: n }; this.nav.push(q); }
   setDev(d) { if (this.dev !== d) { this.dev = d; document.body.dataset.dev = d; if (G.onDevice) G.onDevice(d); } }
   // Screen position to game position. The game turns itself sideways on an upright phone.
   at(e) { return this.rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY]; }
@@ -59,21 +62,20 @@ export class Input {
     x = d('KeyD') + d('ArrowRight') - d('KeyA') - d('ArrowLeft'); y = d('KeyW') + d('ArrowUp') - d('KeyS') - d('ArrowDown'); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (this.stick) { const R = 52, p = this.stick, dx = p.x - p.sx, dy = p.y - p.sy, q = Math.hypot(dx, dy) || 1, m = clamp(q / R, 0, 1), c = Math.min(q, R); this.els.knob.style.transform = `translate(${(dx / q) * c}px,${(dy / q) * c}px)`; const a = m < 0.16 ? 0 : Math.min(1, (m - 0.16) / 0.6); x = (dx / q) * a; y = (-dy / q) * a; }
     this.spT = d('Space') ? (this.spT || 0) + dt : 0; this.hold.jump = !!d('Space') || this.touchHeld('jump'); this.hold.attack = !!(d('KeyJ') || d('m0')) || this.touchHeld('attack'); this.hold.swing = this.touchHeld('swing') || this.spT > 0.2 || !!d('KeyF'); this.hold.glide = this.touchHeld('jump') || !!d('KeyV'); this.hold.dash = !!(d('KeyC') || d('KeyQ') || d('KeyL') || d('ShiftLeft') || d('ShiftRight') || d('m1')) || this.touchHeld('dash'); this.hold.p1 = !!(d('KeyR') || d('Digit1')) || this.touchHeld('p1'); this.hold.p2 = !!(d('KeyG') || d('Digit2')) || this.touchHeld('p2');
-    // game controller (Xbox layout)
-    let pads = []; try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch { /* blocked by the viewer */ }
-    const g = pads.find((q) => q && q.connected && q.buttons.length > 9);
-    this.pad = g || null;
-    if (g) {
-      const dz = (a, b) => { const m = Math.hypot(a, b); if (m < 0.18) return [0, 0]; const s = Math.min(1, (m - 0.18) / 0.72) / m; return [a * s, b * s]; };
-      const [gx, gy] = dz(g.axes[0], g.axes[1]), [rx, ry] = dz(g.axes[2] || 0, g.axes[3] || 0), B = (i) => g.buttons[i]?.pressed || (g.buttons[i]?.value || 0) > 0.35;
-      if (gx || gy || rx || ry || g.buttons.some((b) => b.pressed)) this.setDev('pad');
-      if (gx || gy) { x = gx; y = -gy; } this.lx += rx * Math.abs(rx) * 3.4 * dt * this.sens; this.ly += ry * Math.abs(ry) * 2.4 * dt * this.sens;
-      const was = this.pads, now = { a: B(0), b: B(1), x: B(2), y: B(3), lb: B(4), rb: B(5), lt: B(6), rt: B(7), st: B(9), r3: B(11), l3: B(10), up: B(12) || g.axes[1] < -0.6, down: B(13) || g.axes[1] > 0.6, left: B(14) || g.axes[0] < -0.6, right: B(15) || g.axes[0] > 0.6 }, hit = (q) => now[q] && !was[q];
-      if (hit('a')) this.press.jump = true; if (hit('rt')) this.press.swing = true; if (hit('x')) this.press.attack = true; if (hit('y')) this.press.heavy = true; if (hit('b')) this.press.dash = true; if (hit('lt')) this.press.dash = true; if (hit('lb')) this.press.p1 = true; if (hit('rb')) this.press.p2 = true; if (hit('r3')) this.press.drive = true; if (hit('st')) this.press.pause = true; if (hit('l3')) this.press.lock = true;
-      this.hold.jump ||= now.a; this.hold.glide ||= now.a; this.hold.swing ||= now.rt; this.hold.attack ||= now.x; this.hold.dash ||= now.b || now.lt; this.hold.p1 ||= now.lb; this.hold.p2 ||= now.rb;
-      if (!this.live) { for (const q of ['up', 'down', 'left', 'right']) if (hit(q)) this.nav.push(q); if (hit('a')) this.nav.push('ok'); if (hit('b')) this.nav.push('back'); }
-      this.pads = now;
-    }
+    // game controller, with whatever layout the player has chosen
+    const C = this.pads; this.scroll = 0; if (C.poll()) {
+      this.pad = C.g; const dz = (a, b) => { const m = Math.hypot(a, b); if (m < 0.18) return [0, 0]; const s = Math.min(1, (m - 0.18) / 0.72) / m; return [a * s, b * s]; }, sw = this.live && G.opt?.sticks === 'swap' ? 2 : 0, A = C.ax;
+      const [gx, gy] = dz(A[sw], A[sw + 1]), [rx, ry] = dz(A[2 - sw], A[3 - sw]), B = C.binds; if (gx || gy || rx || ry || C.now.some(Boolean)) this.setDev('pad');
+      const N = C.now, R = this.rep, q = N[12] ? 'up' : N[13] ? 'down' : N[14] ? 'left' : N[15] ? 'right' : Math.hypot(A[0], A[1]) > (R.q ? 0.35 : 0.55) ? (Math.abs(A[1]) >= Math.abs(A[0]) ? (A[1] < 0 ? 'up' : 'down') : A[0] < 0 ? 'left' : 'right') : '';
+      if (this.live) {
+        if (gx || gy) { x = gx; y = -gy; } this.lx += rx * Math.abs(rx) * 3.4 * dt * this.sens; this.ly += ry * Math.abs(ry) * 2.4 * dt * this.sens;
+        for (const a in B) { for (const i of B[a]) { if (C.hit(i)) this.press[a] = true; if (C.now[i]) { if (a in this.hold) this.hold[a] = true; if (a === 'jump' && !B.glide.length) this.hold.glide = true; } } } R.q = q; R.t = 0.7;
+      } else if (C.cap) { const i = C.any(); if (i >= 0) { const f = C.cap; C.cap = null; f(i); } R.q = q; R.t = 0.7; } else {
+        // In menus the buttons never change, so no layout can lock you out.
+        if (q !== R.q) { R.q = q; R.t = 0.38; if (q) this.menu(q, 'pad'); } else if (q && (R.t -= dt) <= 0) { R.t = 0.11; this.nav.push(q); }
+        if (C.hit(0)) this.menu('ok', 'pad'); if (C.hit(1)) this.menu('back', 'pad'); if (C.hit(9)) this.press.pause = true; this.scroll = ry;
+      }
+    } else this.pad = null;
     this.mx = x; this.my = y;
   }
   take(a) { const v = this.press[a]; this.press[a] = false; return !!v; }
