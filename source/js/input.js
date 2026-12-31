@@ -58,7 +58,7 @@ export class Input {
     const k = this.keys, d = (a) => (k.has(a) ? 1 : 0); let x = 0, y = 0;
     x = d('KeyD') + d('ArrowRight') - d('KeyA') - d('ArrowLeft'); y = d('KeyW') + d('ArrowUp') - d('KeyS') - d('ArrowDown'); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (this.stick) { const R = 52, p = this.stick, dx = p.x - p.sx, dy = p.y - p.sy, q = Math.hypot(dx, dy) || 1, m = clamp(q / R, 0, 1), c = Math.min(q, R); this.els.knob.style.transform = `translate(${(dx / q) * c}px,${(dy / q) * c}px)`; const a = m < 0.16 ? 0 : Math.min(1, (m - 0.16) / 0.6); x = (dx / q) * a; y = (-dy / q) * a; }
-    this.spT = d('Space') ? (this.spT || 0) + dt : 0; this.hold.jump = !!d('Space') || this.touchHeld('jump'); this.hold.attack = !!(d('KeyJ') || d('m0')) || this.touchHeld('attack'); this.hold.swing = this.touchHeld('swing') || this.spT > 0.2 || !!d('KeyF'); this.hold.glide = this.touchHeld('jump') || !!d('KeyV'); this.hold.p1 = !!(d('KeyR') || d('Digit1')) || this.touchHeld('p1'); this.hold.p2 = !!(d('KeyG') || d('Digit2')) || this.touchHeld('p2');
+    this.spT = d('Space') ? (this.spT || 0) + dt : 0; this.hold.jump = !!d('Space') || this.touchHeld('jump'); this.hold.attack = !!(d('KeyJ') || d('m0')) || this.touchHeld('attack'); this.hold.swing = this.touchHeld('swing') || this.spT > 0.2 || !!d('KeyF'); this.hold.glide = this.touchHeld('jump') || !!d('KeyV'); this.hold.dash = !!(d('KeyC') || d('KeyQ') || d('KeyL') || d('ShiftLeft') || d('ShiftRight') || d('m1')) || this.touchHeld('dash'); this.hold.p1 = !!(d('KeyR') || d('Digit1')) || this.touchHeld('p1'); this.hold.p2 = !!(d('KeyG') || d('Digit2')) || this.touchHeld('p2');
     // game controller (Xbox layout)
     let pads = []; try { pads = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch { /* blocked by the viewer */ }
     const g = pads.find((q) => q && q.connected && q.buttons.length > 9);
@@ -70,7 +70,7 @@ export class Input {
       if (gx || gy) { x = gx; y = -gy; } this.lx += rx * Math.abs(rx) * 3.4 * dt * this.sens; this.ly += ry * Math.abs(ry) * 2.4 * dt * this.sens;
       const was = this.pads, now = { a: B(0), b: B(1), x: B(2), y: B(3), lb: B(4), rb: B(5), lt: B(6), rt: B(7), st: B(9), r3: B(11), l3: B(10), up: B(12) || g.axes[1] < -0.6, down: B(13) || g.axes[1] > 0.6, left: B(14) || g.axes[0] < -0.6, right: B(15) || g.axes[0] > 0.6 }, hit = (q) => now[q] && !was[q];
       if (hit('a')) this.press.jump = true; if (hit('rt')) this.press.swing = true; if (hit('x')) this.press.attack = true; if (hit('y')) this.press.heavy = true; if (hit('b')) this.press.dash = true; if (hit('lt')) this.press.dash = true; if (hit('lb')) this.press.p1 = true; if (hit('rb')) this.press.p2 = true; if (hit('r3')) this.press.drive = true; if (hit('st')) this.press.pause = true; if (hit('l3')) this.press.lock = true;
-      this.hold.jump ||= now.a; this.hold.glide ||= now.a; this.hold.swing ||= now.rt; this.hold.attack ||= now.x; this.hold.p1 ||= now.lb; this.hold.p2 ||= now.rb;
+      this.hold.jump ||= now.a; this.hold.glide ||= now.a; this.hold.swing ||= now.rt; this.hold.attack ||= now.x; this.hold.dash ||= now.b || now.lt; this.hold.p1 ||= now.lb; this.hold.p2 ||= now.rb;
       if (!this.live) { for (const q of ['up', 'down', 'left', 'right']) if (hit(q)) this.nav.push(q); if (hit('a')) this.nav.push('ok'); if (hit('b')) this.nav.push('back'); }
       this.pads = now;
     }

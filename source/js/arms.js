@@ -95,6 +95,9 @@ export const ELEMENTS = {
 };
 export const PURE = ['fire', 'volt', 'frost', 'wind', 'water', 'metal', 'earth', 'gravity', 'sound', 'shadow', 'time', 'plant', 'poison'];
 // Two elements average out, so wind and metal together feel close to normal.
+// How heavy each element feels: -1 floats, 1 drops like a stone. Decides charged falls and dashes.
+const HEFT = { wind: -1, time: -0.6, shadow: -0.45, fire: -0.35, volt: -0.3, sound: -0.2, plant: -0.1, poison: 0.05, water: 0.15, frost: 0.2, gravity: 0.7, metal: 0.85, earth: 1 };
+export const heftOf = (els) => (els.length ? els.reduce((n, k) => n + (HEFT[k] || 0), 0) / els.length : 0);
 export function moveOf(els) { const o = MV({}); if (els.length) for (const k in o) o[k] = Math.pow(els.reduce((p, e) => p * ELEMENTS[e].mv[k], 1), 1 / els.length); return o; }
 export function feelOf(els) { const m = moveOf(els), t = []; if (m.run > 1.07) t.push('faster on foot'); if (m.acc > 1.25) t.push('quick to start'); if (m.acc < 0.75) t.push('slow to start'); if (m.grav < 0.9) t.push('floats'); if (m.jump > 1.05) t.push('jumps higher'); if (m.slide < 0.6) t.push('slides'); if (m.grav > 1.12) t.push('heavy'); if (m.land > 1.4) t.push('lands hard'); return t.length ? t.slice(0, 3).join(', ') : 'evenly balanced'; }
 export const fuseElement = (a, b) => Object.keys(ELEMENTS).find((k) => ELEMENTS[k].of?.includes(a) && ELEMENTS[k].of.includes(b));

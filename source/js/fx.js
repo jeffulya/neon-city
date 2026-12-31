@@ -75,7 +75,7 @@ export class FX {
     const ix = []; for (let i = 0; i < SN - 1; i++) for (const q of [0, 1]) { const a = i * 3 + q, b = a + 3; ix.push(a, a + 1, b, a + 1, b + 1, b); } s.setIndex(ix);
     this.scarf = new THREE.Mesh(s, new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, vertexShader: 'attribute float u;varying float vU;varying vec3 vP,vN;void main(){vU=u;vP=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: `varying float vU;varying vec3 vP,vN;void main(){vec3 E=cameraPosition-vP;float d=length(E);E/=d;vec3 N=normalize(vN);float l=abs(dot(N,normalize(vec3(.55,.62,-.55))));float f=pow(1.-abs(dot(N,E)),2.);vec3 c=mix(vec3(1.,.03,.16),vec3(1.,.16,.4),vU);gl_FragColor=vec4(c*(.35+.75*l)+vec3(1.,.25,.45)*f*.55,clamp((d-2.)/2.,0.,1.));${CS}}` }));
     this.scarf.frustumCulled = false; this.scarf.renderOrder = 4; scene.add(this.scarf);
-    this.el = new Elem(scene, this); this.mt = new Matter(scene, this); this.prints = new Prints(scene, this); for (const [k, c] of [['fire', C.fire], ['volt', C.volt], ['frost', C.frost], ['wind', C.wind], ['water', C.water], ['metal', C.steel], ['earth', C.earth], ['gravity', C.grav], ['sound', C.sound], ['shadow', C.shade], ['time', C.time], ['plant', C.leaf], ['poison', C.tox], ['plasma', C.plasma], ['steam', C.steam], ['glass', C.glass]]) this.mt.know(c, k); this.hero = null;
+    this.el = new Elem(scene, this); this.mt = new Matter(scene, this); this.prints = new Prints(scene, this); this.land = new Prints(scene, this, 34); for (const [k, c] of [['fire', C.fire], ['volt', C.volt], ['frost', C.frost], ['wind', C.wind], ['water', C.water], ['metal', C.steel], ['earth', C.earth], ['gravity', C.grav], ['sound', C.sound], ['shadow', C.shade], ['time', C.time], ['plant', C.leaf], ['poison', C.tox], ['plasma', C.plasma], ['steam', C.steam], ['glass', C.glass]]) this.mt.know(c, k); this.hero = null;
   }
   add(g, m, order) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; this.scene.add(o); return o; }
 
@@ -123,7 +123,7 @@ bolt(a, b, c) { this.el.arc(a, b, c, { w: 0.17, life: 0.26, fork: 3, jag: 0.14 }
   begin() { this.bN = 0; this.fn = 0; this.ln = 0; this.G0.n = this.G1.n = 0; }
 
   update(dt) {
-    this.U.uT.value = G.time; this.el.update(dt); this.mt.update(dt); this.prints.update(dt); for (let i = this.lights.length - 1; i >= 0; i--) if ((this.lights[i].t += dt) >= this.lights[i].d) this.lights.splice(i, 1);
+    this.U.uT.value = G.time; this.el.update(dt); this.mt.update(dt); this.prints.update(dt); this.land.update(dt); for (let i = this.lights.length - 1; i >= 0; i--) if ((this.lights[i].t += dt) >= this.lights[i].d) this.lights.splice(i, 1);
     for (const s of this.S) if (s.t < 1) { s.t += dt / s.d; s.m.material.uniforms.t.value = s.t; if (s.t >= 1) s.m.visible = false; }
     for (const s of this.R) if (s.t < 1) { s.t += dt / s.d; s.m.material.uniforms.t.value = clamp(s.t, 0, 1); if (s.grow) s.m.scale.setScalar(s.r * (1 - (1 - clamp(s.t, 0, 1)) ** 3) + 0.01); if (s.follow) s.m.position.copy(s.follow); if (s.t >= 1) { s.m.visible = false; s.follow = null; } }
     for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b[3] -= dt; if (b[3] <= 0) this.bolts.splice(i, 1); else this.line(b[0], b[1], 0.16, b[2], b[3] / 0.16); }
@@ -151,7 +151,7 @@ bolt(a, b, c) { this.el.arc(a, b, c, { w: 0.17, life: 0.26, fork: 3, jag: 0.14 }
     this.lg.instanceCount = this.ln; this.lm.visible = this.ln > 0; for (const k in this.L) this.L[k].needsUpdate = true;
     for (const q of [this.G0, this.G1]) { q.g.instanceCount = q.n; q.m.visible = q.n > 0; for (const k in q.A) q.A[k].needsUpdate = true; }
   }
-  reset() { this.el.clear(); this.mt.trails.clear(); this.prints.clear(); this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = this.lights.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
+  reset() { this.el.clear(); this.mt.trails.clear(); this.prints.clear(); this.land.clear(); this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = this.lights.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
 }
 const Q1 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), UP = V(0, 1, 0);
 export const C = Object.fromEntries(Object.entries({ white: 0xffffff, hero: 0x5ff2ff, pink: 0xff2f7e, red: 0xff3a2a, orange: 0xff8a1f, gold: 0xffd23f, fire: 0xff6a1a, volt: 0x8fb4ff, frost: 0x9ff0ff, green: 0x5dff9b, violet: 0xb46bff, plasma: 0xff5ad0, steam: 0xffc8b0, glass: 0xa8b8ff, wind: 0xb8ffe0, water: 0x3a9cff, steel: 0xcfd8ea, grav: 0x9a66ff, sound: 0xff5f84, shade: 0xb040ff, time: 0xffc865, leaf: 0x74e040, tox: 0xc8ff20, earth: 0xd8943f }).map(([k, h]) => [k, new THREE.Color(h)]));

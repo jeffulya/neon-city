@@ -6,6 +6,7 @@ import { ELEMENTS, SIG } from './arms.js';
 import { More, COL2, isNew } from './tricks2.js';
 import { Forms } from './tricks3.js';
 import { Lances } from './lances.js';
+import { React } from './react.js';
 
 const a = V(), b = V(), c = V(), UP = V(0, 1, 0), YO = (p, y) => p.clone().setY(y);
 const COL = { fire: HOT.fire, volt: HOT.volt, frost: HOT.frost, plasma: HOT.pink, steam: HOT.steam, glass: HOT.glass, wind: HOT.wind, water: HOT.water, metal: HOT.steel, earth: HOT.earth, ...COL2 };
@@ -15,7 +16,7 @@ const floor = (p) => G.city.floor(p.x, p.z, p.y + 1) + 0.12;
 const free = (q) => !q.boss && q.type !== 'core';
 
 export class Tricks {
-  constructor(P) { this.P = P; this.zones = []; this.mines = []; this.orbit = null; this.store = 0; this.n = 0; this.fcd = 0; }
+  constructor(P) { this.P = P; this.zones = []; this.lands = []; this.mines = []; this.orbit = null; this.store = 0; this.n = 0; this.fcd = 0; }
   // One wound from a trick. Never sets off another trick, so nothing runs away.
   hurt(q, d, o = {}) { if (!q.alive || q.hidden) return; q.damage(d, { dir: o.dir || UP, knock: o.knock ?? 4, up: o.up ?? 3, special: true, heavy: o.heavy }); const P = this.P; P.comboT = 2.6; }
   boom(p, r, d, el, up = 12) { const fx = G.fx, S = this.P.st; fx.light(p, COL[el], 8, r * 3, 0.4); fx.ring(p, r, COL[el], 0.35); fx.el.hit(S, p, UP, true); foes(p, r, (q) => this.hurt(q, d, { dir: b.subVectors(q.pos, p).setY(0.2).normalize().clone(), knock: 20, up, heavy: true })); G.shake = Math.max(G.shake, 0.3); G.snd.play('big', rand(1, 1.3)); }
@@ -184,13 +185,14 @@ export class Tricks {
   circle(k, n, t, D, r) { this.orbit = { k, n, t, D, r, n0: 0 }; }
 
   update(dt) {
+    this.landing(dt);
     for (let i = this.zones.length - 1; i >= 0; i--) { const z = this.zones[i]; z.t -= dt; z.step?.(z, dt); if (z.every && (z.q = (z.q ?? 0) - dt) <= 0) { z.q = z.every; z.tick(z); } if (z.t <= 0) { this.zones.splice(this.zones.indexOf(z), 1); z.end?.(z); } }
     const fx = G.fx, E = fx.el, P = this.P;
     if (this.mines.length) { this.mq = (this.mq || 0) - dt; const hit = this.mq <= 0; if (hit) this.mq = 0.2; this.mines = this.mines.filter((m) => (m.t -= dt) > 0); this.mines.forEach((m, i) => { fx.glow(m.p, 1.3 + 0.2 * Math.sin(G.time * 22 + i), HOT.pink, 0.9); const o = this.mines[i + 1]; if (!o || o.p.distanceTo(m.p) > 22) { if (hit) foes(m.p, 2.4, (e) => this.hurt(e, m.D * 0.2, { up: 2 })); return; } fx.line(m.p, o.p, 0.16, HOT.pink, 0.8); fx.line(m.p, o.p, 0.04, C.white, 1); if (hit) { a.subVectors(o.p, m.p); const L = a.length() || 1; a.multiplyScalar(1 / L); foes(m.p, L + 3, (e) => { b.subVectors(e.pos, m.p); c.copy(m.p).addScaledVector(a, clamp(b.dot(a), 0, L)); if (c.distanceTo(e.pos) < 1.6 + e.rad) this.hurt(e, m.D * 0.22, { up: 3 }); }); } }); }
     const O = this.orbit; if (O) { O.t -= dt; O.q = (O.q || 0) - dt; const hit = O.q <= 0; if (hit) O.q = O.k === 'sun' ? 0.3 : 0.24; if (O.t <= 0) this.orbit = null; for (let i = 0; i < O.n; i++) { const g = G.time * (O.k === 'sun' ? 3.4 : 5) + (i / O.n) * 6.283, r = O.r * Math.min(1, O.t * 2); c.set(P.pos.x + Math.cos(g) * r, P.pos.y + 0.4 * Math.sin(g * 1.3 + i), P.pos.z + Math.sin(g) * r); if (O.k === 'sun') { fx.glow(c, 1.25, HOT.fire, 0.7); fx.glow(c, 0.6, C.white, 0.9); fx.lamp(c.clone(), HOT.pink, 1.6, 10); if (hit) for (const e of nearest(c, 7, 1)) { E.arc(c, e.pos, HOT.pink, { w: 0.13, life: 0.16, fork: 1 }); this.hurt(e, O.D, { up: 3 }); } } else { b.set(-Math.sin(g), 0.1, Math.cos(g)); a.copy(c).addScaledVector(b, 0.9); fx.line(c, a, 0.17, HOT.frost, 0.9); fx.line(c, a, 0.05, C.white, 1); if (hit) foes(c, 1.9, (e) => { e.chill = 1; this.hurt(e, O.D, { dir: b.clone(), knock: 8, up: 3 }); }); } } }
   }
 }
-Object.assign(Tricks.prototype, More, Forms, Lances);
+Object.assign(Tricks.prototype, More, Forms, Lances, React);
 // What a weapon does on its own at the end of a combo, element or not.
 export function trait(P, base, q, D) {
   const S = P.st, k = 1 + 0.12 * S.tw, col = P.color(), at = P.atk;

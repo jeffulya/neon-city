@@ -76,6 +76,7 @@ export const POSES = {
   sw1: pose({ rp: 0.1, sp: -0.45, st: 0.3, sr: 0.12, LA: 3.12, LO: 0.03, LE: 0.02, RA: -0.4, RO: 1.1, RE: 0.25, LH: -0.35, LK: 0.12, RH: -0.75, RK: 0.55, hp: -0.1, LF: 1.1, RF: 1.1 }),
   sw2: pose({ rp: -0.25, sp: 0.2, st: -0.3, LA: 2.95, LO: 0.1, LE: 0.3, RA: 0.4, RO: 1.2, RE: 0.3, LH: 1.6, LK: 0.12, RH: 1.05, RK: 0.9, hp: 0.15, ...AIRF }),
   sw3: pose({ rp: -0.4, sp: 0.55, st: -0.45, LA: 2.5, LO: 0.1, LE: 1.25, RA: 2.0, RO: 0.2, RE: 1.4, LH: 2.0, LK: 1.5, RH: 1.75, RK: 1.95, hp: 0.1, ...AIRF }),
+  recl: pose({ rp: -0.95, sp: 0.25, st: 0.35, hp: 0.2, LA: 2.7, LO: 0.7, LE: 1.5, RA: 0.5, RO: 1.2, RE: 0.4, LH: 1.35, LK: 1.5, RH: 0.35, RK: 0.35, LF: 0.4, RF: 0.4 }),
   star: pose({ sp: -0.4, hp: -0.4, LA: 0.5, LO: 1.9, LE: 0.1, RA: 0.5, RO: 1.9, RE: 0.1, LH: 0.2, LS: 0.6, LK: 0.3, RH: 0.2, RS: 0.6, RK: 0.3, y: 0.1 }),
   pull: pose({ rp: 1.35, sp: -0.25, st: 0, LA: 2.7, LO: 0.25, LE: 0.15, RA: 2.7, RO: 0.25, RE: 0.15, LH: -0.3, LK: 0.5, RH: 0.1, RK: 0.95, hp: -0.9, LF: 1.1, RF: 1.1 }),
   yank: pose({ rp: 1.15, sp: -0.4, LA: -0.5, LO: 0.55, LE: 0.4, RA: -0.5, RO: 0.55, RE: 0.4, LH: 0.8, LK: 1.7, RH: -0.4, RK: 0.6, hp: -0.8, LF: 1.1, RF: 1.1 }),
@@ -159,9 +160,9 @@ const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.E
 const mt = new THREE.Matrix4(), mo = new THREE.Matrix4(), rootM = new THREE.Matrix4(), hold = new THREE.Matrix4();
 const vx = V(), vy = V(), vz = V(), mb = new THREE.Matrix4(), q3 = new THREE.Quaternion();
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
-function skeleton(m, base, c, J, spin, flip, tw) {
+function skeleton(m, base, c, J, spin, flip, tw, rl = 0) {
   const node = (i, parent, x, y, z) => m[i].multiplyMatrices(parent, mt.compose(v1.set(x, y, z), q1, one));
-  q1.setFromAxisAngle(Y, c[2] + spin); q1.multiply(q2.setFromAxisAngle(X, c[0] + flip)); q1.multiply(q2.setFromAxisAngle(Z, c[1])); q1.multiply(q2.setFromAxisAngle(Y, tw)); node(0, base, 0, c[22], 0);
+  q1.setFromAxisAngle(Y, c[2] + spin); q1.multiply(q2.setFromAxisAngle(X, c[0] + flip)); q1.multiply(q2.setFromAxisAngle(Z, c[1] + rl)); q1.multiply(q2.setFromAxisAngle(Y, tw)); node(0, base, 0, c[22], 0);
   q1.setFromEuler(e1.set(c[3] * 0.45, c[4] * 0.4, c[5] * 0.5, 'YXZ')); node(15, m[0], 0, 0.085, 0); q1.setFromEuler(e1.set(c[3] * 0.55, c[4] * 0.6, c[5] * 0.5, 'YXZ')); node(1, m[15], 0, 0.17, 0);
   q1.setFromEuler(e1.set(c[6] - c[3] * 0.5, c[7] - c[4] * 0.7, -c[5] * 0.4, 'YXZ')); node(2, m[1], 0, 0.385, 0.008);
   for (const s of [1, -1]) {
@@ -190,6 +191,22 @@ export const TRICKS = {
   swan: { d: 1.1, k: [[0, 'layout'], [0.25, 'swan'], [0.8, 'swan'], [1, 'fallA']] },
   gainer: { d: 1.0, f: -1, t: 0.0, k: [[0, 'sw2'], [0.25, 'split'], [0.6, 'layout'], [1, 'fallA']] },
   roll: { d: 0.46, f: 1, k: [[0, 'land'], [0.2, 'tuck'], [0.7, 'tuck'], [1, 'land']] },
+  // f: somersaults, r: cartwheels, t: twists, s: flat spins, y: how far she turns sideways first, which makes a somersault a cartwheel
+  pike: { d: 0.78, f: 1, k: [[0, 'layout'], [0.3, 'sw3'], [0.62, 'tuck'], [1, 'fallB']] },
+  triple: { d: 1.15, f: 3, k: [[0, 'layout'], [0.12, 'tuck'], [0.78, 'tuck'], [1, 'star']] },
+  layback: { d: 1.25, f: -1, k: [[0, 'sw2'], [0.3, 'layout'], [0.7, 'star'], [1, 'fallA']] },
+  helix: { d: 1.1, t: 3, k: [[0, 'swan'], [0.16, 'spinH'], [0.74, 'spinH'], [1, 'star']] },
+  corks: { d: 1.15, f: 1, t: 2, k: [[0, 'layout'], [0.2, 'wrap'], [0.7, 'wrap'], [1, 'swan']] },
+  cartwheel: { d: 0.95, r: 1, y: 0.25, k: [[0, 'rise'], [0.25, 'star'], [0.75, 'star'], [1, 'fallA']] },
+  windmill: { d: 1.2, r: 2, y: 0.25, k: [[0, 'split'], [0.25, 'star'], [0.7, 'split'], [1, 'fallB']] },
+  sidewind: { d: 1.0, r: -1, y: 0.25, t: 1, k: [[0, 'whip'], [0.3, 'swirl'], [0.72, 'layout'], [1, 'fallA']] },
+  pinwheel: { d: 1.15, s: 2, k: [[0, 'swirl'], [0.25, 'star'], [0.7, 'star'], [1, 'glide']] },
+  butterfly: { d: 1.0, s: 1, t: 1, k: [[0, 'whip'], [0.3, 'split'], [0.65, 'swan'], [1, 'fallB']] },
+  ribbon: { d: 1.3, f: 1, s: 1, k: [[0, 'swirl'], [0.35, 'layout'], [0.7, 'swirl'], [1, 'swan']] },
+  kick: { d: 0.75, s: 1, k: [[0, 'coil'], [0.35, 'whip'], [0.7, 'split'], [1, 'fallA']] },
+  superman: { d: 1.2, t: 1, k: [[0, 'layout'], [0.2, 'zip'], [0.75, 'swan'], [1, 'fallB']] },
+  drift: { d: 1.4, k: [[0, 'sw2'], [0.25, 'star'], [0.55, 'swan'], [0.8, 'glide'], [1, 'fallA']] },
+  recline: { d: 1.3, k: [[0, 'sw3'], [0.3, 'layout'], [0.6, 'recl'], [1, 'fallB']] },
   vault: { d: 0.6, f: 1, t: 0.0, k: [[0, 'rise'], [0.25, 'split'], [0.6, 'tuck'], [1, 'fallA']] },
 };
 
@@ -203,7 +220,7 @@ const extent = (W) => { let lo = 9, hi = -9, r = 0; for (const [g, x, y, , w, h]
 export class Puppet {
   constructor(look) {
     this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.soft = this.type === 'hero'; if (this.soft) { this.gel = new Gel(); this.want = pose({}); } this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
-    this.quat = new THREE.Quaternion(); this.spin = 0; this.flip = 0; this.tw = 0; this.flash = 0; this.fade = 1; this.k = 18; this.side = 1; this.m = Array.from({ length: NB }, () => new THREE.Matrix4());
+    this.quat = new THREE.Quaternion(); this.rl = 0; this.spin = 0; this.flip = 0; this.tw = 0; this.flash = 0; this.fade = 1; this.k = 18; this.side = 1; this.m = Array.from({ length: NB }, () => new THREE.Matrix4());
     this.hand = V(); this.handL = V(); this.chest = V(); this.head = V(); this.kneeL = V(); this.kneeR = V(); this.footL = V(); this.footR = V(); this.neck = V(); this.stA = V(0, 1, 0); this.st = 0; this.stV = 0; this.lash = 0; this.lashD = V(0, 0, 1); this.jd = 0; this.jp = new Float32Array(NB * 3); this.jv = new Float32Array(NB * 3); this.lastP = V(); this.vb = V(); this.scale = look.scale || 1.3; this.trick = null;
   }
   // Running: the stride lengthens and the body leans in as you speed up.
@@ -226,11 +243,11 @@ export class Puppet {
   }
   // A shove that ripples through the body. axis = direction, amt > 0 stretches, < 0 squashes.
   poke(axis, amt) { this.stA.copy(axis).normalize(); this.stV += amt * 24; }
-  start(name, dir = 1) { this.trick = { n: TRICKS[name], t: 0, dir, f0: this.flip, t0: this.tw }; }
+  start(name, dir = 1) { this.trick = { n: TRICKS[name], t: 0, dir, f0: this.flip, t0: this.tw, s0: this.spin }; }
   // Advance the current air move. Returns false once it is over.
   air(dt) {
     const T = this.trick; if (!T) return false; T.t += dt; const n = T.n, u = clamp(T.t / n.d, 0, 1), K = n.k; let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; mix(this.tmp, POSES[K[i][1]], POSES[K[i + 1][1]], smooth((u - K[i][0]) / (K[i + 1][0] - K[i][0]))); this.ref = this.mirrored(this.tmp, T.dir < 0); this.k = 17;
-    const e = u * u * (3 - 2 * u) * 0.75 + u * 0.25; this.flip = T.f0 * (1 - smooth(u * 3)) + (n.f || 0) * Math.PI * 2 * e; this.tw = T.t0 * (1 - smooth(u * 3)) + (n.t || 0) * T.dir * Math.PI * 2 * e; this.spin *= Math.exp(-10 * dt); if (u >= 1) { this.trick = null; this.flip = this.tw = 0; } return true;
+    const e = u * u * (3 - 2 * u) * 0.75 + u * 0.25; this.flip = T.f0 * (1 - smooth(u * 3)) + (n.f || 0) * Math.PI * 2 * e; this.tw = T.t0 * (1 - smooth(u * 3)) + (n.t || 0) * T.dir * Math.PI * 2 * e; this.rl = (n.r || 0) * T.dir * Math.PI * 2 * e; this.spin = n.s || n.y ? T.s0 * (1 - smooth(u * 3)) + (n.s || 0) * T.dir * Math.PI * 2 * e + (n.y || 0) * T.dir * Math.PI * 2 * smooth(Math.min(1, u * 5)) * smooth(Math.min(1, (1 - u) * 5)) : this.spin * Math.exp(-10 * dt); if (u >= 1) { this.trick = null; this.flip = this.tw = this.rl = 0; if (n.s) this.spin = 0; } return true;
   }
   // Unwind any leftover turn the short way round.
   settle(dt, k = 13) { this.trick = null; for (const q of ['flip', 'tw', 'spin']) { let r = this[q] % (Math.PI * 2); if (r > Math.PI) r -= Math.PI * 2; if (r < -Math.PI) r += Math.PI * 2; this[q] = r * Math.exp(-k * dt); } }
@@ -259,10 +276,10 @@ export class Puppet {
   step(dt) {
     let r = this.ref; if (this.soft) { const g = this.want, e = 1 - Math.exp(-dt * (this.k > 60 ? 70 : 9 + this.k * 0.75)); for (let i = 0; i < NK; i++) g[i] += (r[i] - g[i]) * e; r = g; }
     const c = this.cur, v = this.vel, w0 = clamp(this.k * 1.05 + 4, 6, this.soft ? 96 : 62), n = dt > 0.009 ? 2 : 1, h = dt / n;
-    for (let s = 0; s < n; s++) for (let i = 0; i < NK; i++) { const w = w0 * STIFF[i]; v[i] = (v[i] + (r[i] - c[i]) * w * w * h) / (1 + 2 * DAMP[i] * w * h + w * w * h * h); c[i] += v[i] * h; } this.flash = damp(this.flash, 0, 24, dt); this.jd += dt;
+    for (let s = 0; s < n; s++) for (let i = 0; i < NK; i++) { const w = w0 * STIFF[i]; v[i] = (v[i] + (r[i] - c[i]) * w * w * h) / (1 + 2 * DAMP[i] * w * h + w * w * h * h); c[i] += v[i] * h; } this.flash = damp(this.flash, 0, 24, dt); this.jd += dt; if (!this.trick && this.rl) { this.rl -= Math.round(this.rl / 6.2832) * 6.2832; this.rl *= Math.exp(-14 * dt); if (Math.abs(this.rl) < 0.01) this.rl = 0; }
   }
   solve(pos) {
-    const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw); this.stance(S); const fdt = Math.min(this.jd, 0.04); this.jelly(pos, S); if (this.soft) this.gel.update(this, pos, S, fdt, this.eye); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
+    const S = this.scale; skeleton(this.m, rootM.compose(pos, this.quat, v2.set(S, S, S)), this.cur, this.J, this.spin, this.flip, this.tw, this.rl); this.stance(S); const fdt = Math.min(this.jd, 0.04); this.jelly(pos, S); if (this.soft) this.gel.update(this, pos, S, fdt, this.eye); const m = this.m, g = (o, i, x = 0, y = 0, z = 0) => o.set(x, y, z).applyMatrix4(m[i]); g(this.head, 2, 0, 0.14, 0); this.chest.setFromMatrixPosition(m[15]); g(this.handL, 5, 0, -0.07, 0); g(this.hand, 8, 0, -0.07, 0); g(this.kneeL, 10); g(this.kneeR, 13); g(this.footL, 11, 0, -0.05, 0.05); g(this.footR, 14, 0, -0.05, 0.05); g(this.neck, 1, 0, 0.32, -0.085); return m; }
   // Liquid motion. Hands, feet and head are springs that trail behind and catch up late; the body stretches along its
   // path and squashes when it stops; the striking limb shoots out and recoils.
   jelly(pos, S) {
