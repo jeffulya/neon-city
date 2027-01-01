@@ -12,7 +12,7 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); }); // losing focus is normal on phones, so it must never pause the game or drop a finger
     const o = { passive: false };
     root.addEventListener('pointerdown', (e) => this.down(e), o); addEventListener('pointermove', (e) => this.move(e), o); addEventListener('pointerup', (e) => this.up(e)); addEventListener('pointercancel', (e) => this.up(e));
-    root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('touchstart', (e) => { if (this.live && !e.target.closest('button')) e.preventDefault(); }, o); root.addEventListener('touchmove', (e) => { if (this.live) e.preventDefault(); }, o);
+    root.addEventListener('contextmenu', (e) => e.preventDefault()); root.addEventListener('touchstart', (e) => { if (this.live && !e.target.closest('button') && !this.pads.home) e.preventDefault(); }, o); root.addEventListener('touchmove', (e) => { if (this.live) e.preventDefault(); }, o);
   }
   static MAP = { Space: 'jump', KeyF: 'swing', KeyC: 'dash', KeyQ: 'dash', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'drive', KeyR: 'p1', KeyG: 'p2', KeyT: 'lock', Tab: 'lock', Digit1: 'p1', Digit2: 'p2', Escape: 'pause', KeyP: 'pause' };
   key(e, on) {
@@ -32,7 +32,7 @@ export class Input {
   down(e) {
     if (!this.live || e.target.closest('button')) return; const [x, y] = this.at(e);
     if (e.pointerType === 'mouse') { this.setDev('keys'); if (!document.pointerLockElement && this.root.requestPointerLock) { try { const p = this.root.requestPointerLock(); p?.catch?.(() => {}); } catch { /* not allowed here: the camera steers itself */ } } const a = e.button === 0 ? 'attack' : e.button === 2 ? 'heavy' : 'dash'; this.press[a] = true; this.keys.add('m' + e.button); return; }
-    this.setDev('touch'); e.preventDefault(); this.lastT = performance.now(); try { if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); } catch { /* nothing to release */ } const p = { x, y, sx: x, sy: y, kind: 'look' }; const W = this.rot ? innerHeight : innerWidth;
+    this.setDev('touch'); if (!this.pads.home) e.preventDefault(); this.lastT = performance.now(); try { if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); } catch { /* nothing to release */ } const p = { x, y, sx: x, sy: y, kind: 'look' }; const W = this.rot ? innerHeight : innerWidth;
     const b = this.btnAt(x, y);
     if (b) { p.kind = 'btn'; p.b = b.id; this.press[b.id] = true; b.el.classList.add('on'); }
     else if (x < W * 0.46 && !this.stick) { p.kind = 'stick'; this.stick = p; this.els.base.style.transform = `translate(${x}px,${y}px)`; this.els.base.classList.add('on'); }

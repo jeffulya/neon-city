@@ -29,14 +29,16 @@ function read(g) {
 }
 
 export class Pads {
-  constructor() { this.was = Array(18).fill(false); this.now = this.was; this.ax = [0, 0, 0, 0]; this.g = null; this.kind = 'xbox'; this.cap = null; }
+  // On an iPhone, a game opened from its icon gets no controller input until the phone itself has registered a normal tap on the page.
+  get home() { return !this.ever && (navigator.standalone === true || (matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches && !document.fullscreenElement && matchMedia('(pointer:coarse)').matches)); }
+  constructor() { addEventListener('gamepadconnected', () => { this.poll(); }); this.was = Array(18).fill(false); this.now = this.was; this.ax = [0, 0, 0, 0]; this.g = null; this.kind = 'xbox'; this.cap = null; }
   get binds() { const o = G.opt?.pad; const s = LAYOUTS.standard[1]; if (!o) return s; if (this.src !== o) { this.src = o; this.fix = Object.fromEntries(Object.keys(ACTIONS).map((k) => [k, (Array.isArray(o[k]) ? o[k] : s[k]).filter((x) => Number.isInteger(x) && x >= 0 && x < 18).slice(0, 2)])); if (!this.fix.pause.length) this.fix.pause = [9]; } return this.fix; }
   // Several controllers can be listed at once. The one being used is the one that counts.
   poll() {
     let L = []; try { L = navigator.getGamepads ? [...navigator.getGamepads()] : []; } catch { /* blocked by the viewer */ }
     L = L.filter((q) => q && q.connected !== false && q.buttons.length > 5); if (!L.length) { this.g = null; this.now = this.was = Array(18).fill(false); this.ax = [0, 0, 0, 0]; return false; }
     let r = null, g = L.find((q) => q.index === this.idx) || null; if (g) r = read(g); const busy = (x) => x.b.some(Boolean) || Math.hypot(x.ax[0], x.ax[1]) > 0.5; if (!g || (L.length > 1 && !busy(r))) for (const q of L) { const x = read(q); if (!g || busy(x)) { g = q; r = x; if (busy(x)) break; } }
-    if (this.idx !== g.index || !this.g) { this.idx = g.index; this.kind = brand(g.id); this.was = Array(18).fill(false); } else this.was = this.now; this.g = g; this.now = r.b; this.ax = r.ax; return true;
+    if (this.idx !== g.index || !this.g) { this.idx = g.index; this.kind = brand(g.id); this.was = Array(18).fill(false); } else this.was = this.now; this.g = g; this.ever = true; this.now = r.b; this.ax = r.ax; return true;
   }
   hit(i) { return this.now[i] && !this.was[i]; }
   any() { for (let i = 0; i < 18; i++) if (this.hit(i)) return i; return -1; }
