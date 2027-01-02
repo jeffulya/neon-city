@@ -102,7 +102,7 @@ export const POSES = {
 POSES.fall = POSES.fallA;
 
 // Attack moves. a = wind-up, b = contact. spin / flip = full turns during the move. arc = slash drawing.
-const M = (a, b, x = {}) => ({ a: pose(a), b: pose(b), spin: 0, flip: 0, ...x });
+export const M = (a, b, x = {}) => ({ a: pose(a), b: pose(b), spin: 0, flip: 0, ...x });
 const jabA = { sp: 0.1, st: -0.6, RA: 0.6, RO: 0.5, RE: 2.1, LA: 1.2, LE: 1.4, LH: 0.8, LK: 0.8, RH: -0.5, RK: 0.6 };
 const jabB = { rp: 0.35, sp: 0.2, st: 0.8, RA: 1.6, RO: 0, RE: 0, LA: 0.2, LO: 0.6, LE: 1.9, LH: 1.0, LK: 1.0, RH: -0.8, RK: 0.3 };
 const kickA = { rp: 0.1, st: -0.7, LA: 1.0, LO: 0.7, LE: 1.0, RA: 0.4, RO: 0.9, RE: 1.0, RH: 0.6, RK: 1.9, LH: 0.1, LK: 0.3 };
@@ -150,6 +150,9 @@ Object.assign(FINISH, { dual: M(xA, xB, { arc: 'h', spin: 1 }), pole: M(slA, slB
 Object.assign(MOVES, { thrust: [M(thA, thB, { arc: 'jab' }), M(gB, thB, { arc: 'jab' }), M(slA, slB, { arc: 'h' }), M(thA, thB, { arc: 'jab', spin: 1 }), M(gA, gB, { arc: 'up' }), M(thA, thB, { arc: 'jab' }), M(chA, thB, { arc: 'jab', flip: 1 }), M(thA, thB, { arc: 'jab', spin: 2 })], prong: [M(thA, thB, { arc: 'jab' }), M(mirror(thA), mirror(thB), { arc: 'jab' }), M(xA, xB, { arc: 'h' }), M(thA, thB, { arc: 'jab', spin: 1 }), M(mirror(upA), mirror(upB), { arc: 'up' }), M(kickA, kickB, { arc: 'h2', spin: 1 }), M(mirror(thA), mirror(thB), { arc: 'jab', spin: -1 })] });
 Object.assign(AIR, { thrust: [M(ap, bp, { arc: 'jab' }), M(as, bs, { arc: 'h', spin: 1 }), M(ap, bp, { arc: 'jab', tw: 1 }), M(ap, bp, { arc: 'jab', spin: 1 })], prong: [M(ap, bp, { arc: 'jab' }), M(mirror(ap), mirror(bp), { arc: 'jab' }), M(aw, bw, { arc: 'h', spin: 1 }), M(ap, bp, { arc: 'jab', tw: 1 }), M(mirror(as), mirror(bs), { arc: 'h2', tw: 1 })] });
 Object.assign(FINISH, { thrust: M(thA, { ...thB, rp: 0.8 }, { arc: 'jab', spin: 1 }), prong: M(xA, xB, { arc: 'jab', spin: 1 }) });
+// The same throws of the body by name, for blades.js.
+const lgA = { ...thA, rp: -0.1, st: -1.3, LH: 1.5, LK: 1.9, RH: -0.3, RK: 1.6, y: -0.3 }, lgB = { ...thB, rp: 0.85, st: 1.2, LH: 1.75, LK: 1.5, RH: -1.25, RK: 0.05, y: -0.3 }, fkB = { rp: -0.25, sp: -0.25, st: 0.6, RA: 2.1, RO: 0, RE: 0.25, LA: 1.7, LO: -0.1, LE: 0.6, LH: 0.6, LK: 0.7, RH: -0.4, RK: 0.5, RW: 1.5 };
+export const BODY = { j: [jabA, jabB], jm: [mirror(jabA), mirror(jabB)], k: [kickA, kickB], km: [mirror(kickA), mirror(kickB)], up: [upA, upB], ch: [chA, chB], sl: [slA, slB], ls: [slB, slA], sm: [mirror(slA), mirror(slB)], g: [gA, gB], x: [xA, xB], th: [thA, thB], gt: [gB, thB], dt: [chA, thB], lg: [lgA, lgB], fk: [thA, fkB] };
 export const LAUNCH = M(upA, upB, { arc: 'up' });
 export const SPIKE = M(chA, { ...chB, rp: 0.85, sp: 0.8 }, { arc: 'down', flip: 1 });
 export const SLAM = pose({ LF: 0.6, RF: 0.6, rp: 0.6, sp: 0.5, RA: 2.7, RO: 0.1, RE: 0.4, LA: 2.7, LO: 0.1, LE: 0.4, LH: 1.2, LK: 1.8, RH: 1.0, RK: 1.8, RW: 0.6 });
@@ -217,6 +220,7 @@ export function limbOf(m) { const d = (a, n) => { let s = 0; for (let i = a; i <
 
 // The part of a weapon that does the work: where it starts, where it ends, how thick it is.
 const extent = (W) => { let lo = 9, hi = -9, r = 0; for (const [g, x, y, , w, h] of W.parts) { const c = g === 'octa' || g === 'box' || g === 'ring', a = c ? y - h / 2 : Math.min(y, y + h), b = c ? y + h / 2 : Math.max(y, y + h); lo = Math.min(lo, a); hi = Math.max(hi, b); r = Math.max(r, Math.min(0.24, Math.abs(x) + w * 0.4)); } return [Math.max(lo, hi - Math.max(0.5, (hi - lo) * 0.62)), hi, Math.max(0.04, r * 0.7)]; };
+const aP = V(), aS = V(), aX = V(), aZ = V(), aQ = new THREE.Quaternion(), aQ2 = new THREE.Quaternion();
 export class Puppet {
   constructor(look) {
     this.look = look; this.type = look.body || 'grunt'; this.J = JOINT(this.type); this.soft = this.type === 'hero'; if (this.soft) { this.gel = new Gel(); this.want = pose({}); } this.cur = pose({}); this.vel = new Float32Array(NK); this.ref = POSES.idle; this.tmp = pose({}); this.tm2 = pose({}); this.phase = Math.random() * 6; this.clock = Math.random() * 9;
@@ -238,7 +242,7 @@ export class Puppet {
     const t = this.tmp, A = m.a, B = m.b, r0 = this.soft ? 0.19 : 0.3, r1 = this.soft ? 0.27 : 0.4; if (u < r0) { const w = smooth(u / r0); for (let i = 0; i < NK; i++) t[i] = A[i] - (B[i] - A[i]) * (this.soft ? 0.42 : 0.22) * w; this.k = this.soft ? 44 : 34; }
     else if (u < r1) { const w = ((u - r0) / (r1 - r0)) ** 2; for (let i = 0; i < NK; i++) t[i] = A[i] + (B[i] - A[i]) * (0.3 + w); this.k = 84; }
     else { const q = u - r1, f = (this.soft ? 0.48 : 0.25) * Math.exp(-q * 9) * Math.cos(q * 26) - smooth((u - 0.62) / 0.38) * (this.soft ? 0.1 : 0.5), rs = this.soft ? smooth((u - 0.55) / 0.3) * 0.8 : 0, I = POSES.idle; for (let i = 0; i < NK; i++) { const e = B[i] + (B[i] - A[i]) * f; t[i] = e + (I[i] - e) * rs; } this.k = u < 0.5 && this.soft ? 72 : 46; }
-    this.ref = t; const e = u < 0.3 ? -0.05 * smooth(u / 0.3) : u < 0.55 ? -0.05 + 0.95 * (1 - (1 - (u - 0.3) / 0.25) ** 2.4) : 0.9 + 0.1 * smooth((u - 0.55) / 0.35); this.spin = -m.spin * Math.PI * 2 * e; this.flip = m.flip * Math.PI * 2 * e; this.tw = (m.tw || 0) * Math.PI * 2 * e;
+    this.ref = t; const e = u < 0.3 ? -0.05 * smooth(u / 0.3) : u < 0.55 ? -0.05 + 0.95 * (1 - (1 - (u - 0.3) / 0.25) ** 2.4) : 0.9 + 0.1 * smooth((u - 0.55) / 0.35); const e2 = m.set ? smooth(u / 0.34) : e; this.spin = -m.spin * Math.PI * 2 * e2; this.flip = m.flip * Math.PI * 2 * e2; this.tw = (m.tw || 0) * Math.PI * 2 * e;
     const l0 = this.soft ? 0.25 : 0.32, q = u < l0 ? -0.16 * smooth(u / l0) : Math.exp(-Math.max(0, u - 0.36) * 11) * Math.cos((u - 0.38) * 17) * (this.soft ? 1.25 : 1); this.lash = q; this.limb = m.limb ??= limbOf(m);
   }
   // A shove that ripples through the body. axis = direction, amt > 0 stretches, < 0 squashes.
@@ -305,7 +309,8 @@ export class Puppet {
   arm(B, W, o, fl, fd) {
     this.bases ||= []; const yy = W.ext ||= extent(W); this.bases.length = W.dual ? 2 : 1;
     const Z = W.size || 1; (W.dual ? [-1, 1] : [-1]).forEach((s, hi) => {
-      q1.setFromAxisAngle(X, Math.PI / 2 + (s < 0 ? this.cur[IX.RW] : 0.9)); hold.multiplyMatrices(this.m[s < 0 ? 8 : 5], mt.compose(v1.set(0, -0.075, 0.012), q1, v2.set(Z, Z, Z))); q1.identity(); const base = hd2.copy(hold); this.build(B, base, W, o, fl, fd); { const h = this.bases[hi] ||= { m: new THREE.Matrix4(), tip: V() }; h.m.copy(base); h.y0 = yy[0]; h.y1 = yy[1]; h.r = yy[2]; h.tip.set(0, yy[1], 0).applyMatrix4(base); } const R = W.rope; if (!R) return;
+      q1.setFromAxisAngle(X, Math.PI / 2 + (s < 0 ? this.cur[IX.RW] : 0.9)); hold.multiplyMatrices(this.m[s < 0 ? 8 : 5], mt.compose(v1.set(0, -0.075, 0.012), q1, v2.set(Z, Z, Z))); q1.identity(); const AM = this.wg, AH = AM && AM.on > 0 ? AM[s < 0 ? 'R' : 'L'] : null;
+      if (AH?.on) { const u2 = this.scale * Z; hold.decompose(aP, aQ, aS); aX.crossVectors(AH.d, AH.t).normalize(); hold.makeBasis(aX, AH.d, aZ.crossVectors(aX, AH.d)); aQ2.setFromRotationMatrix(hold); aQ.slerp(aQ2, AM.on); aP.addScaledVector(AH.d, AH.s * AM.on * this.scale * 0.6); hold.compose(aP, aQ, aS.set(u2, u2 * (1 + (AM.grow - 1) * AM.on), u2 * (1 + (AM.grow - 1) * 1.6 * AM.on))); } const base = hd2.copy(hold); this.build(B, base, W, o, fl, fd); { const h = this.bases[hi] ||= { m: new THREE.Matrix4(), tip: V() }; h.m.copy(base); h.y0 = yy[0]; h.y1 = yy[1]; h.r = yy[2]; h.tip.set(0, yy[1], 0).applyMatrix4(base); } const R = W.rope; if (!R) return;
       const S = this.scale * Z, N = R.n, T = this.gel?.t ?? 0, K = (this.rope ||= [])[hi] ||= { p: Array.from({ length: N }, () => V()), o: Array.from({ length: N }, () => V()), t: T, x: 0, w: 0 }; if (K.p.length !== N) { this.rope[hi] = null; return; } const dt = Math.min(0.04, T - K.t); K.t = T; const top = ra.set(0, Math.max(...W.parts.map((p) => p[2] + (p[0] === 'octa' || p[0] === 'box' || p[0] === 'ring' ? 0 : p[5]))), 0).applyMatrix4(base), dir = rb.set(0, 1, 0).transformDirection(base), seg = (R.len * S) / (N - 1); if (K.p[0].distanceTo(top) > 12) K.p.forEach((p, i) => { p.copy(top).addScaledVector(dir, i * seg); K.o[i].copy(p); });
       const to = this.lashTo; K.w += ((to ? 1 : 0) - K.w) * Math.min(1, dt * (to ? 34 : 9)); if (to) (K.q ||= V()).copy(to); K.p[0].copy(top);
       if (dt > 0) for (let i = 1; i < N; i++) { const p = K.p[i], q = K.o[i]; v1.subVectors(p, q).multiplyScalar(0.93); q.copy(p); p.add(v1).addScaledVector(dir, i < 3 ? dt * 3 : 0); p.y -= dt * dt * 30; if (K.w > 0.02) { const u = i / (N - 1); v2.lerpVectors(top, K.q, u); v2.y += Math.sin(u * 3.14) * (0.5 + 0.8 * Math.sin(T * 26 - u * 7)) * (1 - 0.5 * u); v2.addScaledVector(rc.crossVectors(dir, v1.set(0, 1, 0)), Math.sin(u * 6.28 - T * 22) * 0.5 * (1 - u)); p.lerp(v2, K.w * 0.55); } }

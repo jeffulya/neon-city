@@ -7,6 +7,7 @@ import { More, COL2, isNew } from './tricks2.js';
 import { Forms } from './tricks3.js';
 import { Lances } from './lances.js';
 import { React } from './react.js';
+import { Shapes } from './signs.js';
 
 const a = V(), b = V(), c = V(), UP = V(0, 1, 0), YO = (p, y) => p.clone().setY(y);
 const COL = { fire: HOT.fire, volt: HOT.volt, frost: HOT.frost, plasma: HOT.pink, steam: HOT.steam, glass: HOT.glass, wind: HOT.wind, water: HOT.water, metal: HOT.steel, earth: HOT.earth, ...COL2 };
@@ -192,7 +193,7 @@ export class Tricks {
     const O = this.orbit; if (O) { O.t -= dt; O.q = (O.q || 0) - dt; const hit = O.q <= 0; if (hit) O.q = O.k === 'sun' ? 0.3 : 0.24; if (O.t <= 0) this.orbit = null; for (let i = 0; i < O.n; i++) { const g = G.time * (O.k === 'sun' ? 3.4 : 5) + (i / O.n) * 6.283, r = O.r * Math.min(1, O.t * 2); c.set(P.pos.x + Math.cos(g) * r, P.pos.y + 0.4 * Math.sin(g * 1.3 + i), P.pos.z + Math.sin(g) * r); if (O.k === 'sun') { fx.glow(c, 1.25, HOT.fire, 0.7); fx.glow(c, 0.6, C.white, 0.9); fx.lamp(c.clone(), HOT.pink, 1.6, 10); if (hit) for (const e of nearest(c, 7, 1)) { E.arc(c, e.pos, HOT.pink, { w: 0.13, life: 0.16, fork: 1 }); this.hurt(e, O.D, { up: 3 }); } } else { b.set(-Math.sin(g), 0.1, Math.cos(g)); a.copy(c).addScaledVector(b, 0.9); fx.line(c, a, 0.17, HOT.frost, 0.9); fx.line(c, a, 0.05, C.white, 1); if (hit) foes(c, 1.9, (e) => { e.chill = 1; this.hurt(e, O.D, { dir: b.clone(), knock: 8, up: 3 }); }); } } }
   }
 }
-Object.assign(Tricks.prototype, More, Forms, Lances, React);
+Object.assign(Tricks.prototype, More, Forms, Lances, React, Shapes, { trait(x, q, D) { trait(this.P, x, q, D); } });
 // What a weapon does on its own at the end of a combo, element or not.
 export function trait(P, base, q, D) {
   const S = P.st, k = 1 + 0.12 * S.tw, col = P.color(), at = P.atk;

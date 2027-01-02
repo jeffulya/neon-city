@@ -1,4 +1,5 @@
 // Effects: sparks, slashes, shock rings, cables, glows, the scarf. Pooled, so nothing is allocated mid-fight.
+import { Impacts } from './blades.js';
 import { THREE, V, G, rand, clamp } from './util.js';
 import { LU, NLT } from './body.js';
 import { Elem } from './elem.js';
@@ -75,7 +76,7 @@ export class FX {
     const ix = []; for (let i = 0; i < SN - 1; i++) for (const q of [0, 1]) { const a = i * 3 + q, b = a + 3; ix.push(a, a + 1, b, a + 1, b + 1, b); } s.setIndex(ix);
     this.scarf = new THREE.Mesh(s, new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, vertexShader: 'attribute float u;varying float vU;varying vec3 vP,vN;void main(){vU=u;vP=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: `varying float vU;varying vec3 vP,vN;void main(){vec3 E=cameraPosition-vP;float d=length(E);E/=d;vec3 N=normalize(vN);float l=abs(dot(N,normalize(vec3(.55,.62,-.55))));float f=pow(1.-abs(dot(N,E)),2.);vec3 c=mix(vec3(1.,.03,.16),vec3(1.,.16,.4),vU);gl_FragColor=vec4(c*(.35+.75*l)+vec3(1.,.25,.45)*f*.55,clamp((d-2.)/2.,0.,1.));${CS}}` }));
     this.scarf.frustumCulled = false; this.scarf.renderOrder = 4; scene.add(this.scarf);
-    this.el = new Elem(scene, this); this.mt = new Matter(scene, this); this.prints = new Prints(scene, this); this.land = new Prints(scene, this, 34); for (const [k, c] of [['fire', C.fire], ['volt', C.volt], ['frost', C.frost], ['wind', C.wind], ['water', C.water], ['metal', C.steel], ['earth', C.earth], ['gravity', C.grav], ['sound', C.sound], ['shadow', C.shade], ['time', C.time], ['plant', C.leaf], ['poison', C.tox], ['plasma', C.plasma], ['steam', C.steam], ['glass', C.glass]]) this.mt.know(c, k); this.hero = null;
+    this.el = new Elem(scene, this); this.mt = new Matter(scene, this); this.prints = new Prints(scene, this); this.land = new Prints(scene, this, 34); this.imp = new Impacts(scene, this.U); for (const [k, c] of [['fire', C.fire], ['volt', C.volt], ['frost', C.frost], ['wind', C.wind], ['water', C.water], ['metal', C.steel], ['earth', C.earth], ['gravity', C.grav], ['sound', C.sound], ['shadow', C.shade], ['time', C.time], ['plant', C.leaf], ['poison', C.tox], ['plasma', C.plasma], ['steam', C.steam], ['glass', C.glass]]) this.mt.know(c, k); this.hero = null;
   }
   add(g, m, order) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; this.scene.add(o); return o; }
 
@@ -87,8 +88,8 @@ export class FX {
     for (let i = 0; i < n; i++) { const a = rand(6.283), y = rand(-1, 1), r = Math.sqrt(1 - y * y), s = sp * rand(0.35, 1); T1.set(Math.cos(a) * r * s, y * s, Math.sin(a) * r * s); if (o.dir) T1.addScaledVector(o.dir, sp * (o.bias ?? 0.8)); this.spark(p, T1, c, (o.life || 0.4) * rand(0.6, 1.2), (o.size || 0.12) * rand(0.6, 1.3), o.drag || 4, o.stretch ?? 0.035, o.grav || 0); }
   }
   // Slash arc. dir = attack direction, kind = plane of the swing.
-  slash(p, dir, kind, radius, c, dur = 0.2, wide = 0.38) {
-    const H = this.hero, el = this.mt.map.get(c); if (H && (el || c === H.col)) { this.mt.slash(p, dir, kind, radius, c === H.col ? H.el : el, dur, { shape: H.shape, lv: c === H.col ? H.lv : 0, gold: c === C.gold, big: dur > 0.24 }); return; }
+  slash(p, dir, kind, radius, c, dur = 0.2, wide = 0.38, o) {
+    const H = this.hero, el = this.mt.map.get(c); if (H && (el || c === H.col)) { this.mt.slash(p, dir, kind, radius, c === H.col ? H.el : el, dur, { shape: H.shape, lv: c === H.col ? H.lv : 0, gold: c === C.gold, big: dur > 0.24, ...o }); return; }
     const s = this.S[this.si = (this.si + 1) % this.S.length]; s.t = 0; s.d = dur; const m = s.m; m.visible = true; m.position.copy(p); m.scale.setScalar(radius);
     m.rotation.set(-Math.asin(clamp(dir.y, -1, 1)), Math.atan2(dir.x, dir.z), 0, 'YXZ');
     const tilt = { h: 0.35 + rand(-0.15, 0.15), h2: Math.PI - 0.35 + rand(-0.15, 0.15), up: Math.PI / 2 + 0.2, down: -Math.PI / 2 + 0.25, jab: rand(-1, 1) }[kind] ?? 0; m.rotateZ(tilt);
@@ -151,7 +152,7 @@ bolt(a, b, c) { this.el.arc(a, b, c, { w: 0.17, life: 0.26, fork: 3, jag: 0.14 }
     this.lg.instanceCount = this.ln; this.lm.visible = this.ln > 0; for (const k in this.L) this.L[k].needsUpdate = true;
     for (const q of [this.G0, this.G1]) { q.g.instanceCount = q.n; q.m.visible = q.n > 0; for (const k in q.A) q.A[k].needsUpdate = true; }
   }
-  reset() { this.el.clear(); this.mt.trails.clear(); this.prints.clear(); this.land.clear(); this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = this.lights.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
+  reset() { this.el.clear(); this.mt.trails.clear(); this.prints.clear(); this.land.clear(); this.imp.clear(); this.P.mi.array.fill(-1); for (let i = 0; i < NP; i++) this.P.mi.setXYZW(i, -99, 0.01, 0, 1); this.pd = true; this.bolts.length = this.blobs.length = this.lights.length = 0; [...this.S, ...this.R].forEach((s) => { s.t = 1; s.m.visible = false; }); }
 }
 const Q1 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), UP = V(0, 1, 0);
 export const C = Object.fromEntries(Object.entries({ white: 0xffffff, hero: 0x5ff2ff, pink: 0xff2f7e, red: 0xff3a2a, orange: 0xff8a1f, gold: 0xffd23f, fire: 0xff6a1a, volt: 0x8fb4ff, frost: 0x9ff0ff, green: 0x5dff9b, violet: 0xb46bff, plasma: 0xff5ad0, steam: 0xffc8b0, glass: 0xa8b8ff, wind: 0xb8ffe0, water: 0x3a9cff, steel: 0xcfd8ea, grav: 0x9a66ff, sound: 0xff5f84, shade: 0xb040ff, time: 0xffc865, leaf: 0x74e040, tox: 0xc8ff20, earth: 0xd8943f }).map(([k, h]) => [k, new THREE.Color(h)]));

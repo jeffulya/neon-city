@@ -30,6 +30,8 @@ export class Sound {
       case 'power': [392, 587, 784, 1175].forEach((f, i) => { this.tone('sawtooth', f, f * 1.02, 0.35, 0.09, i * 0.05); this.tone('triangle', f, f, 0.45, 0.16, i * 0.05); }); this.tone('sine', 90, 45, 0.5, 0.6); break;
       case 'shard': this.tone('triangle', 780 * p, 1170 * p, 0.12, 0.17); this.tone('sine', 1560 * p, 1560 * p, 0.16, 0.07, 0.04); break;
       case 'cut': this.hiss(5200 * r * p, 1500, 0.11, 0.42, 2.2); this.tone('sawtooth', 640 * r * p, 130, 0.07, 0.17); this.tone('sine', 150 * r, 48, 0.12, 0.45); break;
+      case 'stab': this.hiss(7600 * r * p, 3800, 0.045, 0.5, 2.5, 'highpass'); this.tone('triangle', 1500 * r * p, 240, 0.05, 0.28); this.tone('sine', 190 * r, 60, 0.1, 0.5); this.hiss(900, 300, 0.09, 0.3, 1.5); break;
+      case 'thud': this.tone('sine', 128 * r * p, 30, 0.34, 1.05); this.hiss(700 * p, 110, 0.16, 0.8, 0.6, 'lowpass'); this.tone('square', 170 * r * p, 50, 0.07, 0.25); this.hiss(2600, 700, 0.05, 0.3, 0.8); break;
       case 'big': this.hiss(1100, 90, 0.42, 0.75, 0.6, 'lowpass'); this.tone('sine', 150 * r, 28, 0.55, 1.1); this.tone('square', 95 * r, 38, 0.2, 0.3); this.hiss(4500, 900, 0.14, 0.3); break;
       case 'whoosh': this.hiss(700 * r, 2300 * r, 0.12, 0.2, 1.4); break;
       case 'zip': this.hiss(900, 4200, 0.16, 0.26, 1.6); this.tone('sawtooth', 180, 620, 0.13, 0.06); break;

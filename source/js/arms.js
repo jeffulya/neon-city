@@ -141,7 +141,7 @@ export const WEAPONS = {
 };
 export const BASES = ['daggers', 'katana', 'staff', 'hammer', 'whip', 'lance'];
 // The kind of hit each weapon lands.
-const KIND = { slash: ['katana', 'claws', 'arms', 'sabers', 'axes', 'glaive', 'cleaver', 'snake', 'whip'], stab: ['daggers', 'dart', 'spear', 'lance', 'sai', 'rapier', 'piston', 'javelins', 'trident', 'drill', 'harpoon', 'claws', 'glaive'], blunt: ['fists', 'staff', 'hammer', 'tonfa', 'titan', 'chucks', 'maul', 'sansetsu', 'flail', 'lashers', 'axes', 'cleaver', 'piston', 'drill'] };
+const KIND = { slash: ['daggers', 'spear', 'katana', 'claws', 'arms', 'sabers', 'axes', 'glaive', 'cleaver', 'snake', 'whip'], stab: ['daggers', 'dart', 'spear', 'lance', 'sai', 'rapier', 'piston', 'javelins', 'trident', 'drill', 'harpoon', 'claws', 'glaive'], blunt: ['trident', 'fists', 'staff', 'hammer', 'tonfa', 'titan', 'chucks', 'maul', 'sansetsu', 'flail', 'lashers', 'axes', 'cleaver', 'piston', 'drill'] };
 for (const k in WEAPONS) { const W = WEAPONS[k]; W.id = k; W.hits = Object.keys(KIND).filter((x) => KIND[x].includes(k)); W.flex = !!W.look?.rope || !!W.lash; W.len = W.ranged || W.reach >= 2.8 ? 'very long' : W.reach >= 1.7 ? 'long' : W.reach >= 0.7 ? 'medium' : 'short'; }
 // Everything two weapons can become. Knives and staff can go two ways.
 export const fuseWeapon = (a, b) => Object.keys(WEAPONS).filter((k) => WEAPONS[k].base.length === 2 && WEAPONS[k].base.includes(a) && WEAPONS[k].base.includes(b));

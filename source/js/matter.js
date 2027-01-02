@@ -59,19 +59,20 @@ export const SHAPE = {
 for (const k in SHAPE) SHAPE[k] = { ...S0, ...SHAPE[k] };
 
 const NM = 34, NR = 14;
+const hk0 = (o) => o.hk === 2 || o.hk === 3;
 export class Matter {
   constructor(scene, fx) {
     this.fx = fx; this.map = new Map(); this.scene = scene; const g = new THREE.PlaneGeometry(1, 1, 64, 4), g3 = new THREE.PlaneGeometry(1, 1, 72, 3);
-    const mat = (ring) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: { value: 0 }, A: { value: 0 }, B: { value: 0 }, md: { value: 0 }, sd: { value: 0 }, sp: { value: 3 }, w: { value: 0.4 }, wav: { value: 0 }, bow: { value: 0 }, tip: { value: 0.5 }, st: { value: 0 }, R: { value: 3 }, k: { value: 1 }, gold: { value: 0 }, uT: fx.U.uT }, defines: ring ? { RING: 1 } : {},
-      vertexShader: `uniform float sp,w,wav,bow,st,R,t,uT,sd;varying vec2 vU;varying float nr;void main(){vU=uv;float a=(uv.x-.5)*sp;vec3 p;
+    const mat = (ring) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: { value: 0 }, A: { value: 0 }, B: { value: 0 }, md: { value: 0 }, sd: { value: 0 }, sp: { value: 3 }, w: { value: 0.4 }, wav: { value: 0 }, bow: { value: 0 }, tip: { value: 0.5 }, st: { value: 0 }, hk: { value: 0 }, R: { value: 3 }, k: { value: 1 }, gold: { value: 0 }, uT: fx.U.uT }, defines: ring ? { RING: 1 } : {},
+      vertexShader: `uniform float sp,w,wav,bow,st,R,t,uT,sd,hk;varying vec2 vU;varying float nr;void main(){vU=uv;float a=(uv.x-.5)*sp;vec3 p;
         #ifdef RING
         float r=1.-w*(1.-uv.y);p=vec3(sin(a)*r,(1.-uv.y)*0.,cos(a)*r);
         #else
         if(st>.5){vec3 o=vec3(0.,0.,mix(-.15,1.5,uv.x));vec3 c=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;vec3 s=normalize(cross(vec3(0.,0.,1.),c-o));float pr=pow(uv.x,.5)*pow(max(0.,1.-uv.x),.55)*1.9;p=o+s*(uv.y-.5)*w*pr;p.xy+=wav*vec2(sin(uv.x*16.-uT*22.),cos(uv.x*13.-uT*19.))*uv.x;}
-        else{float r=1.-w*1.4*(1.-uv.y)*(.25+.75*sin(uv.x*3.1416));r+=wav*sin(uv.x*19.+sd-t*7.)*(.4+uv.x);p=vec3(sin(a)*r,bow*sin(uv.x*6.283)+wav*.6*cos(uv.x*15.-t*6.),cos(a)*r);}
+        else{float pf=hk>.5&&hk<1.5?pow(max(0.,sin(uv.x*3.1416)),.8)*.95+.03:.25+.75*sin(uv.x*3.1416);float r=1.-w*1.4*(1.-uv.y)*pf;r+=wav*sin(uv.x*19.+sd-t*7.)*(.4+uv.x);p=vec3(sin(a)*r,bow*sin(uv.x*6.283)+wav*.6*cos(uv.x*15.-t*6.),cos(a)*r);}
         #endif
         vec4 mv=modelViewMatrix*vec4(p,1.);nr=smoothstep(2.2,6.5,-mv.z);gl_Position=projectionMatrix*mv;}`,
-      fragmentShader: `precision highp float;varying vec2 vU;varying float nr;uniform float t,A,B,md,sd,sp,w,tip,st,R,k,gold,uT;${MATTER}
+      fragmentShader: `precision highp float;varying vec2 vU;varying float nr;uniform float t,A,B,md,sd,sp,w,tip,st,R,k,gold,uT,hk;${MATTER}
         void main(){float u=vU.x,v=vU.y,W,tt;vec2 q;
         #ifdef RING
         W=smoothstep(0.,.55,v)*smoothstep(1.,.9,v);W*=1.-t*.35;tt=clamp((t-.18)/.82,0.,1.);q=vec2(u*sp*R,v*w*R);
@@ -82,7 +83,9 @@ export class Matter {
         #endif
         vec4 o=blend2(A,B,md,q,u,v,W,tt,uT,sd);o.rgb=mix(o.rgb,vec3(1.5,1.,.35)*dot(o.rgb,vec3(.4)),gold);
         #ifndef RING
-        if(st<.5){float ed=smoothstep(.93,.97,v)*smoothstep(1.,.975,v)*step(.02,W+.02)*smoothstep(0.,.1,u)*smoothstep(1.,.9,u)*smoothstep(hd,hd-.1,u)*pow(max(0.,1.-t*2.6),2.);o.rgb+=vec3(1.6)*ed;}
+        if(st<.5&&hk>.5&&hk<1.5){o*=mix(.25,1.,smoothstep(.15,.9,v));float e1=smoothstep(.80,.93,v)*smoothstep(1.,.975,v)*smoothstep(0.,.12,u)*smoothstep(1.,.88,u)*smoothstep(hd,hd-.1,u)*pow(max(0.,1.-t*1.25),1.2);o.rgb=mix(o.rgb*.8,vec3(1.3),e1);o.a=max(o.a,e1);}
+        else if(st<.5&&hk>2.5){float sk=.35+.65*smoothstep(.35,.7,ns(vec3(v*9.,u*2.2,sd)));o*=.55*sk*smoothstep(0.,.5,u);}
+        else if(st<.5){float ed=smoothstep(.93,.97,v)*smoothstep(1.,.975,v)*step(.02,W+.02)*smoothstep(0.,.1,u)*smoothstep(1.,.9,u)*smoothstep(hd,hd-.1,u)*pow(max(0.,1.-t*2.6),2.);o.rgb+=vec3(1.6)*ed;}
         #endif
         o*=k*smoothstep(1.,.9,t)*nr;if(max(o.a,max(o.r,max(o.g,o.b)))<.004)discard;gl_FragColor=o;}` });
     const mk = (n, geo, ring) => Array.from({ length: n }, () => { const m = new THREE.Mesh(geo, mat(ring)); m.visible = false; m.frustumCulled = false; m.renderOrder = ring ? 28 : 33; scene.add(m); return { m, t: 1, d: 1, u: m.material.uniforms }; }); this.S = mk(NM, g, false); this.R = mk(NR, g3, true); this.si = this.ri = 0;
@@ -92,11 +95,11 @@ export class Matter {
   put(s, el) { const u = s.u, [A, B] = subs(el); u.A.value = A; u.B.value = B; u.md.value = modeOf(el); u.sd.value = seedOf(el) + rand(6); }
   // A swing. shape = the weapon that made it, lv = how far that weapon has come.
   slash(p, dir, kind, radius, el, dur, o = {}) {
-    const H = SHAPE[o.shape] || S0, lv = o.lv || 0, ec = o.echo ?? (lv >= 5 ? 2 : lv >= 2 ? 1 : 0), th = kind === 'jab', n = H.n * (1 + (G.low ? Math.min(1, ec) : ec)), tilt = { h: 0.35 + rand(-0.2, 0.2), h2: Math.PI - 0.35 + rand(-0.2, 0.2), up: Math.PI / 2 + 0.2, down: -Math.PI / 2 + 0.25, jab: rand(-3, 3) }[kind] ?? 0;
+    const H = SHAPE[o.shape] || S0, lv = o.lv || 0, ec = o.echo ?? (hk0(o) ? 0 : lv >= 5 ? 2 : lv >= 2 ? 1 : 0), th = kind === 'jab', Hn = o.one && H.cross ? 1 : H.n, n = Hn * (1 + (G.low ? Math.min(1, ec) : ec)), tilt0 = { h: 0.35 + rand(-0.2, 0.2), h2: Math.PI - 0.35 + rand(-0.2, 0.2), up: Math.PI / 2 + 0.2, down: -Math.PI / 2 + 0.25, jab: rand(-3, 3) }[kind] ?? 0; let tilt = tilt0; if (o.tilt !== undefined && !th) tilt = o.tilt + rand(-0.05, 0.05); const hk = o.hk || 0;
     for (let i = 0; i < n; i++) {
-      const cp = i % H.n, e = (i / H.n) | 0, s = this.S[this.si = (this.si + 1) % NM], u = s.u, m = s.m; s.t = -(cp * H.lag + e * 0.05) / 0.4; s.d = (0.42 + (o.big ? 0.22 : 0) + e * 0.06 + dur * 0.5) * 0.88 * (o.long || 1); m.visible = s.t >= 0; const R = radius * H.r * (e ? 1 + (e % 2 ? 0.17 : -0.2) * Math.ceil(e / 2) : 1); this.put(s, el);
-      m.position.copy(p); m.scale.setScalar(R); m.rotation.set(-Math.asin(clamp(dir.y, -1, 1)), Math.atan2(dir.x, dir.z), 0, 'YXZ'); m.rotateZ(tilt + (H.cross ? (cp - (H.n - 1) / 2) * H.cross * 2 : 0)); if (cp || H.gap) m.translateY((cp - (H.n - 1) / 2) * H.gap); if (e) m.rotateX(rand(-0.16, 0.16));
-      u.sp.value = H.sp; u.w.value = (th ? H.th : H.w) * (e ? 0.5 : 1 + 0.05 * lv); u.wav.value = H.wav; u.bow.value = H.bow; u.tip.value = H.tip; u.st.value = th ? 1 : 0; u.R.value = R; u.k.value = (e ? 0.28 : 0.76) * (o.k ?? 1); u.gold.value = o.gold ? 0.55 : 0; u.t.value = 0;
+      const cp = i % Hn, e = (i / Hn) | 0, s = this.S[this.si = (this.si + 1) % NM], u = s.u, m = s.m; s.t = -(cp * H.lag + e * 0.05) / 0.4; s.d = (0.42 + (o.big ? 0.22 : 0) + e * 0.06 + dur * 0.5) * 0.88 * (o.long || 1); m.visible = s.t >= 0; const R = radius * H.r * (e ? 1 + (e % 2 ? 0.17 : -0.2) * Math.ceil(e / 2) : 1); this.put(s, el);
+      m.position.copy(p); m.scale.setScalar(R); m.rotation.set(-Math.asin(clamp(dir.y, -1, 1)), Math.atan2(dir.x, dir.z), 0, 'YXZ'); m.rotateZ(tilt + (H.cross && Hn > 1 ? (cp - (Hn - 1) / 2) * H.cross * 2 : 0)); if (cp || H.gap) m.translateY((cp - (Hn - 1) / 2) * H.gap); if (e) m.rotateX(rand(-0.16, 0.16));
+      u.sp.value = o.sw ? Math.max(o.sw, Math.min(H.sp, o.sw * 1.25)) : H.sp; u.w.value = (th ? H.th : H.w) * (e ? 0.5 : 1 + 0.05 * lv); u.wav.value = H.wav; u.bow.value = H.bow; u.tip.value = H.tip; u.st.value = th ? 1 : 0; u.R.value = R; u.k.value = (e ? 0.28 : 0.76) * (o.k ?? 1); u.gold.value = o.gold ? 0.55 : 0; u.hk.value = hk; if (hk === 2) u.w.value *= 0.42; u.t.value = 0;
     }
   }
   ring(p, r, el, dur, normal) { const s = this.R[this.ri = (this.ri + 1) % NR], u = s.u; s.t = 0; s.d = dur * 1.5 + 0.12; s.r = r; s.follow = null; this.put(s, el); s.m.visible = true; s.m.position.copy(p); s.m.rotation.set(0, 0, 0); if (normal) s.m.quaternion.setFromUnitVectors(UP, normal); s.m.scale.setScalar(0.01); u.sp.value = 6.2832; u.w.value = 0.34; u.R.value = r; u.k.value = 0.8; u.t.value = 0; return s; }

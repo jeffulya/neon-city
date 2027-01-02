@@ -52,7 +52,7 @@ export const More = {
     }
   },
   heal(n) { const P = this.P; if (!P.dead) G.run.hp = Math.min(P.st.maxHp, G.run.hp + n); },
-  root(q, t) { if (q.boss || G.nm(q) < 0.8) return; q.root = Math.max(q.root || 0, G.time + (q.tough ? q.tough(t) : t)); const y = q.floorY ?? floor(q.pos); G.fx.el.wrap(q, t, Math.min(y, q.pos.y)); },
+  root(q, t, pin) { if (q.boss || G.nm(q) < 0.8) return; q.root = Math.max(q.root || 0, G.time + (q.tough ? q.tough(t) : t)); const y = q.floorY ?? floor(q.pos); if (pin) { const g = rand(6.28); for (let i = 0; i < 2; i++) this.spire(V(q.pos.x + Math.cos(g + i * 2) * 1.6, q.pos.y + 3.2, q.pos.z + Math.sin(g + i * 2) * 1.6), V(-Math.cos(g + i * 2) * 0.45, -1, -Math.sin(g + i * 2) * 0.45).normalize(), 4.6, 0.13, 'neon', t); } else G.fx.el.wrap(q, t, Math.min(y, q.pos.y)); },
   // A copy of her steps out of the dark, strikes once, and is gone.
   shade(q, D, k, o = {}) {
     const P = this.P, fx = G.fx, g = o.a ?? rand(6.28), r = 2 + q.rad, at = V(q.pos.x + Math.cos(g) * r, q.pos.y + 0.2, q.pos.z + Math.sin(g) * r); P.shadeAt(at); const dir = b.subVectors(q.pos, at).setY(0).normalize().clone(); fx.slash(at, dir, o.arc || ['h', 'h2', 'up', 'down'][(Math.random() * 4) | 0], 3.4, k ? this.colOf(k) : HOT.shade, 0.22, 0.34); for (let i = 0; i < 2; i++) fx.el.puff(at, rnd().multiplyScalar(3), 1.6, 0.55, HOT.dark, 0.85, HOT.none, 1.6); if (k) this.bit(k, q.pos, a.copy(dir).multiplyScalar(9), 1.2); this.hurt(q, D, { dir, knock: o.knock ?? 7, up: o.up ?? 4, heavy: o.heavy }); G.snd.play('cut', 0.75 + rand(0, 0.2));

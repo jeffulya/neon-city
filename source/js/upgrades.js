@@ -1,5 +1,6 @@
 import { G } from './util.js';
 import { FORM, TAIL, MASTER } from './tricks3.js';
+import { SIGN } from './signs.js';
 import { HIT, BLEND, blends } from './lances.js';
 import { match, NAT } from './natures.js';
 import { rxText } from './react.js';
@@ -67,7 +68,7 @@ const pickN = (a, n) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y
 const elOf = (r) => (r.elem2 ? fuseElement(r.elem, r.elem2) : r.elem);
 const says = (w, el) => sigs(w, el).map(([n, t]) => `<b>${n}.</b> ${t}`).join(' ');
 export const kinds = (w) => { const W = WEAPONS[w], t = `${W.hits.map((h) => HIT[h].toLowerCase()).join(' and ')}, ${W.len}${W.flex ? ', flexible' : ''}`; return t[0].toUpperCase() + t.slice(1); };
-const weaponCard = (r, w, tag) => ({ id: w, set: 'weapon', kind: 'weapon', tag, name: WEAPONS[w].name, text: `${WEAPONS[w].note}. <i>${kinds(w)}.</i>${blends(WEAPONS[w]).map((x) => ` <u>${BLEND[x][0]}: ${BLEND[x][1]}</u>`).join('')}${r.elem ? ` <b>${sigs(w, elOf(r)).map((x) => x[0]).join(' and ')}</b>` : ''}` });
+const weaponCard = (r, w, tag) => ({ id: w, set: 'weapon', kind: 'weapon', tag, name: WEAPONS[w].name, text: `${WEAPONS[w].note}. <i>${kinds(w)}.</i> <b>${SIGN[w][0]}.</b> ${SIGN[w][1]}${blends(WEAPONS[w]).map((x) => ` <u>${BLEND[x][0]}: ${BLEND[x][1]}</u>`).join('')}${r.elem ? ` <b>${sigs(w, elOf(r)).map((x) => x[0]).join(' and ')}</b>` : ''}` });
 // The tree. First a weapon, then an element. After that every reward shows one step on each branch:
 // your weapon, your element, and a technique. At level 2 a branch can fuse.
 // Elements that beat what is coming next, and fusions you have not found yet, turn up more often.

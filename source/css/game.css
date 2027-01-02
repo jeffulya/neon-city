@@ -127,3 +127,5 @@ body[data-dev=pad] .btn.cur:not(.main){background:#ffffff52}body[data-dev=pad] .
 .top:has(+*){background:#0b0926;box-shadow:0 0 0 8px #0b0926;border-radius:4px}.won .top{background:none;box-shadow:none}
 #cap>div{padding:0 24px}
 #scr button,#scr input{scroll-margin:96px 0 24px}.cards .pick,.top .btn{scroll-margin:8px 0}.top:has(+*){margin-bottom:8px}
+
+#cg{position:absolute;left:50%;top:60%;transform:translate(-50%,0) scale(.9);padding:3px 14px 4px;background:#0b0a24c8;border-radius:4px;font-size:20px;letter-spacing:.02em;opacity:0;transition:opacity .12s,transform .12s;color:#a9b0d8;pointer-events:none;white-space:nowrap}#cg.on{opacity:.8}#cg.rd{color:#fff;opacity:1;transform:translate(-50%,0) scale(1)}#cg.go b::after{content:' \2192'}#cg i{display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:var(--gold);vertical-align:2px}
